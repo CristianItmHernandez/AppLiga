@@ -350,25 +350,27 @@ private fun PodiumSection(standings: List<StandingRow>) {
                 verticalAlignment = Alignment.Bottom
             ) {
                 // 2nd place (left)
-                if (standings.size >= 2) {
+                standings.getOrNull(1)?.let { second ->
                     PodiumItem(
-                        standing = standings[1],
+                        standing = second,
                         position = 2,
                         crestSize = 56.dp,
                         isCenter = false
                     )
                 }
                 // 1st place (center, bigger)
-                PodiumItem(
-                    standing = standings[0],
-                    position = 1,
-                    crestSize = 80.dp,
-                    isCenter = true
-                )
-                // 3rd place (right)
-                if (standings.size >= 3) {
+                standings.getOrNull(0)?.let { first ->
                     PodiumItem(
-                        standing = standings[2],
+                        standing = first,
+                        position = 1,
+                        crestSize = 80.dp,
+                        isCenter = true
+                    )
+                }
+                // 3rd place (right)
+                standings.getOrNull(2)?.let { third ->
+                    PodiumItem(
+                        standing = third,
                         position = 3,
                         crestSize = 56.dp,
                         isCenter = false

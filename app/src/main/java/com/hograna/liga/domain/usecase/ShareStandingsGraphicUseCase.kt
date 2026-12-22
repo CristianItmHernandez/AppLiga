@@ -257,7 +257,11 @@ class ShareStandingsGraphicUseCase @Inject constructor(
             else -> listOf(250f, 540f, 830f)
         }
         val podiumOrder = if (podium.size >= 3) {
-            listOf(podium[1], podium[0], podium[2])
+            listOfNotNull(
+                podium.getOrNull(1),
+                podium.getOrNull(0),
+                podium.getOrNull(2)
+            )
         } else {
             podium
         }

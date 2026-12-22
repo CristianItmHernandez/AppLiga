@@ -213,12 +213,16 @@ class ShareMatchGraphicUseCase @Inject constructor(
 
         val footerTop = cursor + 26f
         val footerHeight = 150f
-        val height = maxOf(1080, (footerTop + footerHeight + margin).toInt())
+        val height = 1350
+        val contentBottom = footerTop + footerHeight + margin
+        val contentScale = ((height - margin * 2) / contentBottom).coerceAtMost(1f)
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
 
         drawBackground(canvas, width, height, backgroundBitmap, background)
         drawFrame(canvas, width, height)
+        canvas.save()
+        canvas.scale(contentScale, contentScale)
 
         // ---- Header ----
         val titlePaint = textPaint(26f, Color.WHITE, Typeface.DEFAULT_BOLD)
@@ -290,6 +294,7 @@ class ShareMatchGraphicUseCase @Inject constructor(
         mvpPaint.textAlign = Paint.Align.CENTER
         val mvpLine = "${model.mvpName}  ${"%.1f".format(model.mvpRating)} ⭐"
         canvas.drawText(fitText(mvpLine, mvpPaint, width - margin * 2), width / 2f, footerTop + 100f, mvpPaint)
+        canvas.restore()
 
         return bitmap
     }

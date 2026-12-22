@@ -83,7 +83,11 @@ fun ShareableStandingsCard(
                     verticalAlignment = Alignment.Bottom
                 ) {
                     val ordered = if (podium.size >= 3) {
-                        listOf(podium[1], podium[0], podium[2])
+                        listOfNotNull(
+                            podium.getOrNull(1),
+                            podium.getOrNull(0),
+                            podium.getOrNull(2)
+                        )
                     } else {
                         podium
                     }

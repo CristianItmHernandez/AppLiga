@@ -63,8 +63,8 @@ import com.hograna.liga.ui.theme.TextDisabled
 import com.hograna.liga.ui.videos.VideoHistoryScreen
 
 private enum class AppDestination(val route: String) {
-    STANDINGS("standings"),
     MATCHES("matches"),
+    STANDINGS("standings"),
     STATS("stats"),
     VIDEOS("videos")
 }
@@ -186,20 +186,6 @@ fun MainScaffoldWithFab() {
                     tonalElevation = Dp(0f)
                 ) {
                     NavigationBarItem(
-                        selected = currentRoute == AppDestination.STANDINGS.route,
-                        onClick = {
-                            navController.navigate(AppDestination.STANDINGS.route) {
-                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
-                        icon = { Icon(Icons.Default.Home, contentDescription = null) },
-                        label = { Text(stringResource(R.string.nav_standings)) },
-                        colors = navBarItemColors()
-                    )
-
-                    NavigationBarItem(
                         selected = currentRoute == AppDestination.MATCHES.route,
                         onClick = {
                             navController.navigate(AppDestination.MATCHES.route) {
@@ -210,6 +196,20 @@ fun MainScaffoldWithFab() {
                         },
                         icon = { Icon(Icons.Default.SportsScore, contentDescription = null) },
                         label = { Text(stringResource(R.string.nav_matches)) },
+                        colors = navBarItemColors()
+                    )
+
+                    NavigationBarItem(
+                        selected = currentRoute == AppDestination.STANDINGS.route,
+                        onClick = {
+                            navController.navigate(AppDestination.STANDINGS.route) {
+                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
+                        icon = { Icon(Icons.Default.Home, contentDescription = null) },
+                        label = { Text(stringResource(R.string.nav_standings)) },
                         colors = navBarItemColors()
                     )
 
@@ -263,7 +263,7 @@ fun MainScaffoldWithFab() {
     ) { innerPadding ->
         NavHost(
             navController = navController,
-            startDestination = AppDestination.STANDINGS.route,
+            startDestination = AppDestination.MATCHES.route,
             modifier = Modifier.padding(innerPadding)
         ) {
             composable(AppDestination.STANDINGS.route) { StandingsScreen() }
