@@ -31,4 +31,13 @@ interface VideoHistoryDao {
 
     @Query("DELETE FROM video_highlights")
     suspend fun clearAll()
+
+    @Query(
+        """DELETE FROM video_highlights
+           WHERE matchId IN (
+               SELECT id FROM matches
+               WHERE stage = 'REGULAR' AND matchdayOrRound = :matchday
+           )"""
+    )
+    suspend fun deleteVideosByMatchday(matchday: Int)
 }

@@ -330,9 +330,10 @@ fun AddTeamModalSheet(
                         onClick = {
                             if (customTeamName.isBlank() || captainName.isBlank()) return@Button
                             scope.launch {
-                                val result = if (selectedCatalogTeam != null) {
+                                val catalogTeam = selectedCatalogTeam
+                                val result = if (catalogTeam != null) {
                                     viewModel.addTeamFromCatalog(
-                                        catalogTeam = selectedCatalogTeam!!,
+                                        catalogTeam = catalogTeam,
                                         captainName = captainName,
                                         teamName = customTeamName
                                     )

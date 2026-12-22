@@ -48,6 +48,12 @@ interface MatchDao {
     @Query("DELETE FROM matches WHERE stage = 'REGULAR' AND matchdayOrRound = :matchday AND isBye = 1")
     suspend fun deleteByesByMatchday(matchday: Int)
 
+    @Query(
+        """DELETE FROM matches
+           WHERE stage = 'REGULAR' AND matchdayOrRound = :matchday AND isBye = 0"""
+    )
+    suspend fun deleteRealMatchesByMatchday(matchday: Int)
+
     @Query("DELETE FROM matches WHERE stage = 'KNOCKOUT'")
     suspend fun deleteKnockoutMatches()
 
@@ -114,6 +120,15 @@ interface MatchDao {
 
     @Query("DELETE FROM match_player_events WHERE matchId = :matchId")
     suspend fun deletePlayerEventsForMatch(matchId: Long)
+
+    @Query(
+        """DELETE FROM match_player_events
+           WHERE matchId IN (
+               SELECT id FROM matches
+               WHERE stage = 'REGULAR' AND matchdayOrRound = :matchday
+           )"""
+    )
+    suspend fun deletePlayerEventsByMatchday(matchday: Int)
 
     @Query("SELECT * FROM match_player_events WHERE matchId = :matchId")
     fun getPlayerEventsForMatch(matchId: Long): Flow<List<MatchPlayerEventEntity>>

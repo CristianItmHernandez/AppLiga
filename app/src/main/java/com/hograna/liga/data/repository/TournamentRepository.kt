@@ -126,6 +126,15 @@ class TournamentRepository(
 
     suspend fun deleteMatchById(matchId: Long) = matchDao.deleteMatchAndCleanup(matchId)
 
+    suspend fun deleteMatchday(matchday: Int) {
+        database.withTransaction {
+            videoHistoryDao.deleteVideosByMatchday(matchday)
+            matchDao.deletePlayerEventsByMatchday(matchday)
+            matchDao.deleteRealMatchesByMatchday(matchday)
+            matchDao.deleteByesByMatchday(matchday)
+        }
+    }
+
     suspend fun getMatchById(matchId: Long): MatchEntity? = matchDao.getMatchById(matchId)
 
     suspend fun getMatchesByMatchday(matchday: Int): List<MatchEntity> =

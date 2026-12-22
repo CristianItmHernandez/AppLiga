@@ -52,6 +52,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -71,6 +73,7 @@ import com.hograna.liga.ui.theme.TextDisabled
 import com.hograna.liga.ui.theme.TextPrimary
 import com.hograna.liga.ui.theme.TextSecondary
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 private data class PlayerEventDraft(
     val name: String = "",
@@ -118,8 +121,13 @@ fun MatchDetailSheet(
     }
     var homeFouls by remember { mutableIntStateOf(match.homeFouls) }
     var awayFouls by remember { mutableIntStateOf(match.awayFouls) }
-    var mvpName by remember { mutableStateOf(match.mvpPlayerName ?: "") }
-    var mvpRating by remember { mutableFloatStateOf((match.mvpRating ?: 8.0).toFloat()) }
+    var mvpName by remember(match.id) { mutableStateOf(match.mvpPlayerName ?: "") }
+    var mvpRating by remember(match.id) {
+        mutableFloatStateOf((match.mvpRating ?: 8.0).toFloat())
+    }
+    var mvpRatingText by remember(match.id) {
+        mutableStateOf(String.format(Locale.US, "%.1f", match.mvpRating ?: 8.0))
+    }
 
     val eventFlow = remember(match.id) { viewModel.playerEvents(match.id) }
     val savedEvents by eventFlow.collectAsStateWithLifecycle(initialValue = null)
@@ -145,7 +153,10 @@ fun MatchDetailSheet(
     val yellowCards = remember(match.id) { mutableStateListOf<PlayerEventDraft>() }
     val redCards = remember(match.id) { mutableStateListOf<PlayerEventDraft>() }
     var eventsLoaded by remember(match.id) { mutableStateOf(false) }
-    var mvpError by remember(match.id) { mutableStateOf(false) }
+    var mvpNameError by remember(match.id) {
+        mutableStateOf(match.mvpPlayerName.isNullOrBlank())
+    }
+    var mvpRatingError by remember(match.id) { mutableStateOf(false) }
     val playerTeams = listOfNotNull(homeTeam, awayTeam)
     val defaultTeamId = match.homeTeamId
 
@@ -351,10 +362,48 @@ fun MatchDetailSheet(
                 value = mvpName,
                 onValueChange = {
                     mvpName = it
-                    mvpError = it.isBlank() && mvpRating > 1.0
+                    mvpNameError = it.trim().isBlank()
                 },
-                isError = mvpError,
-                label = { Text(if (mvpError) "Campo obligatorio" else "Nombre del jugador", color = if (mvpError) ErrorRed else TextDisabled) },
+                isError = mvpNameError,
+                label = {
+                    Text(
+                        if (mvpNameError) "Campo obligatorio" else "Nombre del jugador",
+                        color = if (mvpNameError) ErrorRed else TextDisabled
+                    )
+                },
+                supportingText = if (mvpNameError) {
+                    { Text("Campo obligatorio", color = ErrorRed) }
+                } else {
+                    null
+                },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = GoldAccent,
+                    unfocusedBorderColor = TextDisabled,
+                    focusedTextColor = TextPrimary,
+                    unfocusedTextColor = TextPrimary
+                )
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = mvpRatingText,
+                onValueChange = { text ->
+                    mvpRatingText = text
+                    val parsed = text.replace(',', '.').toFloatOrNull()
+                    mvpRatingError = parsed == null || parsed !in 0f..10f
+                    if (!mvpRatingError) {
+                        mvpRating = parsed ?: mvpRating
+                    }
+                },
+                isError = mvpRatingError,
+                label = { Text("Calificación MVP (0.0 - 10.0)", color = TextDisabled) },
+                supportingText = if (mvpRatingError) {
+                    { Text("Ingresa un valor entre 0.0 y 10.0", color = ErrorRed) }
+                } else {
+                    null
+                },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(
@@ -376,12 +425,13 @@ fun MatchDetailSheet(
                 )
                 Slider(
                     value = mvpRating,
-                    onValueChange = { 
+                    onValueChange = {
                         mvpRating = it
-                        mvpError = mvpName.isBlank() && it > 1.0
+                        mvpRatingText = String.format(Locale.US, "%.1f", it)
+                        mvpRatingError = false
                     },
-                    valueRange = 1f..10f,
-                    steps = 89,
+                    valueRange = 0f..10f,
+                    steps = 99,
                     modifier = Modifier.weight(1f),
                     colors = SliderDefaults.colors(
                         thumbColor = GoldAccent,
@@ -408,10 +458,8 @@ fun MatchDetailSheet(
                             awayGoals = awayGoals,
                             homeFouls = homeFouls,
                             awayFouls = awayFouls,
-                            mvpPlayerName = mvpName.trim().ifBlank { null },
-                            mvpRating = mvpName.trim()
-                                .takeIf { it.isNotBlank() }
-                                ?.let { mvpRating.toDouble() },
+                            mvpPlayerName = mvpName.trim(),
+                            mvpRating = mvpRating.toDouble(),
                             playerEvents = allEvents,
                             homeGoalkeeperName = homeGoalkeeper.name.trim().ifBlank { null },
                             homeGoalkeeperSaves = homeGoalkeeper.count.takeIf { homeGoalkeeper.name.isNotBlank() },
@@ -422,7 +470,7 @@ fun MatchDetailSheet(
                     scope.launch { sheetState.hide() }
                     onDismiss()
                 },
-                enabled = eventsLoaded && !mvpError,
+                enabled = eventsLoaded && !mvpNameError && !mvpRatingError,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = GreenNeon)
             ) {

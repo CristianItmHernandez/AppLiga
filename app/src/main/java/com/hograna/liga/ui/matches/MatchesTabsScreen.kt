@@ -63,6 +63,7 @@ import com.hograna.liga.data.local.entity.TeamEntity
 import com.hograna.liga.domain.usecase.ManualMatchInput
 import com.hograna.liga.ui.theme.Background
 import com.hograna.liga.ui.theme.CardBackground
+import com.hograna.liga.ui.theme.ErrorRed
 import com.hograna.liga.ui.theme.GreenNeon
 import com.hograna.liga.ui.theme.Surface
 import com.hograna.liga.ui.theme.SurfaceVariant
@@ -79,6 +80,7 @@ fun MatchesTabsScreen(viewModel: MatchesViewModel = hiltViewModel()) {
     var matchToPreview by remember { mutableStateOf<MatchEntity?>(null) }
     var matchToDelete by remember { mutableStateOf<MatchEntity?>(null) }
     var matchToReassign by remember { mutableStateOf<MatchEntity?>(null) }
+    var matchdayToDelete by remember { mutableStateOf<Int?>(null) }
     var showManualMatchDialog by remember { mutableStateOf(false) }
     var showGenerateDialog by remember { mutableStateOf(false) }
 
@@ -113,6 +115,7 @@ fun MatchesTabsScreen(viewModel: MatchesViewModel = hiltViewModel()) {
                 onPreviewMatch = { matchToPreview = it },
                 onCompleteMatch = { matchToComplete = it },
                 onDeleteMatch = { matchToDelete = it },
+                onDeleteMatchday = { matchdayToDelete = it },
                 onManualPairing = {
                     matchToReassign = it
                     showManualMatchDialog = true
@@ -126,6 +129,7 @@ fun MatchesTabsScreen(viewModel: MatchesViewModel = hiltViewModel()) {
     if (showManualMatchDialog) {
         ManualMatchDialog(
             teams = uiState.teams,
+            regularMatches = uiState.regularMatches,
             matchday = matchToReassign?.matchdayOrRound ?: uiState.latestMatchday + 1,
             existingMatch = matchToReassign,
             onDismiss = {
@@ -143,6 +147,36 @@ fun MatchesTabsScreen(viewModel: MatchesViewModel = hiltViewModel()) {
                 )
                 showManualMatchDialog = false
                 matchToReassign = null
+            }
+        )
+    }
+
+    matchdayToDelete?.let { matchday ->
+        AlertDialog(
+            onDismissRequest = { matchdayToDelete = null },
+            containerColor = Surface,
+            title = { Text("Eliminar jornada $matchday", color = TextPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Se eliminarán los vídeos, eventos, partidos y descansos de esta jornada.",
+                    color = TextSecondary
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.deleteMatchday(matchday)
+                        matchdayToDelete = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE74C3C))
+                ) {
+                    Text("Eliminar jornada", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { matchdayToDelete = null }) {
+                    Text("Cancelar", color = TextSecondary)
+                }
             }
         )
     }
@@ -266,6 +300,7 @@ private fun RegularPhaseTab(
     onPreviewMatch: (MatchEntity) -> Unit,
     onCompleteMatch: (MatchEntity) -> Unit,
     onDeleteMatch: (MatchEntity) -> Unit,
+    onDeleteMatchday: (Int) -> Unit,
     onManualPairing: (MatchEntity?) -> Unit,
     onShareMatch: (MatchEntity) -> Unit
 ) {
@@ -323,13 +358,27 @@ private fun RegularPhaseTab(
 
         groupedByMatchday.entries.sortedByDescending { it.key }.forEach { (matchday, matches) ->
             item(key = "header_$matchday") {
-                Text(
-                    "Jornada $matchday",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = GreenNeon,
-                    modifier = Modifier.padding(vertical = 8.dp)
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        "Jornada $matchday",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = GreenNeon
+                    )
+                    IconButton(onClick = { onDeleteMatchday(matchday) }) {
+                        Icon(
+                            Icons.Default.Delete,
+                            contentDescription = "Eliminar jornada $matchday",
+                            tint = Color(0xFFE74C3C)
+                        )
+                    }
+                }
             }
             items(matches, key = { it.id }) { match ->
                 if (match.isBye) {
@@ -526,6 +575,7 @@ fun MatchCard(
 @Composable
 private fun ManualMatchDialog(
     teams: List<TeamEntity>,
+    regularMatches: List<MatchEntity>,
     matchday: Int,
     existingMatch: MatchEntity?,
     onDismiss: () -> Unit,
@@ -538,11 +588,15 @@ private fun ManualMatchDialog(
     var awayTeamId by remember(existingMatch?.id) {
         mutableStateOf(existingMatch?.awayTeamId ?: teams.getOrNull(1)?.id)
     }
-    val valid = teams.size >= 2 &&
-        (matchdayInput.toIntOrNull() ?: 0) > 0 &&
-        homeTeamId != null &&
-        awayTeamId != null &&
-        homeTeamId != awayTeamId
+    val validation = validateManualMatch(
+        matchdayInput = matchdayInput,
+        homeTeamId = homeTeamId,
+        awayTeamId = awayTeamId,
+        teams = teams,
+        regularMatches = regularMatches,
+        existingMatchId = existingMatch?.id
+    )
+    val valid = teams.size >= 2 && validation.isValid
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -560,6 +614,10 @@ private fun ManualMatchDialog(
                     value = matchdayInput,
                     onValueChange = { matchdayInput = it.filter(Char::isDigit).take(4) },
                     label = { Text("Jornada", color = TextSecondary) },
+                    isError = validation.matchdayError != null,
+                    supportingText = validation.matchdayError?.let {
+                        { Text(it, color = ErrorRed) }
+                    },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = GreenNeon,
@@ -574,6 +632,7 @@ private fun ManualMatchDialog(
                     selectedTeamId = homeTeamId,
                     teams = teams,
                     unavailableTeamId = awayTeamId,
+                    error = validation.homeTeamError,
                     onSelect = { homeTeamId = it }
                 )
                 TeamSelector(
@@ -581,10 +640,14 @@ private fun ManualMatchDialog(
                     selectedTeamId = awayTeamId,
                     teams = teams,
                     unavailableTeamId = homeTeamId,
+                    error = validation.awayTeamError,
                     onSelect = { awayTeamId = it }
                 )
                 if (teams.size < 2) {
                     Text("Registra al menos dos equipos antes de crear partidos.", color = TextSecondary)
+                }
+                validation.duplicateTeamError?.let {
+                    Text(it, color = ErrorRed, fontSize = 12.sp)
                 }
             }
         },
@@ -592,11 +655,16 @@ private fun ManualMatchDialog(
             Button(
                 enabled = valid,
                 onClick = {
-                    onSave(
-                        requireNotNull(matchdayInput.toIntOrNull()),
-                        requireNotNull(homeTeamId),
-                        requireNotNull(awayTeamId)
-                    )
+                    val parsedMatchday = matchdayInput.toIntOrNull()
+                    val parsedHomeTeamId = homeTeamId
+                    val parsedAwayTeamId = awayTeamId
+                    if (
+                        parsedMatchday != null &&
+                        parsedHomeTeamId != null &&
+                        parsedAwayTeamId != null
+                    ) {
+                        onSave(parsedMatchday, parsedHomeTeamId, parsedAwayTeamId)
+                    }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = GreenNeon)
             ) {
@@ -617,6 +685,7 @@ private fun TeamSelector(
     selectedTeamId: Long?,
     teams: List<TeamEntity>,
     unavailableTeamId: Long?,
+    error: String?,
     onSelect: (Long) -> Unit
 ) {
     var expanded by remember(label, selectedTeamId) { mutableStateOf(false) }
@@ -626,6 +695,9 @@ private fun TeamSelector(
                 "$label: ${teams.firstOrNull { it.id == selectedTeamId }?.name ?: "Seleccionar equipo"}",
                 color = GreenNeon
             )
+        }
+        error?.let {
+            Text(it, color = ErrorRed, fontSize = 12.sp)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             teams.filter { it.id != unavailableTeamId }.forEach { team ->

@@ -314,6 +314,18 @@ class MatchesViewModel @Inject constructor(
         }
     }
 
+    fun deleteMatchday(matchday: Int) {
+        viewModelScope.launch {
+            try {
+                repository.deleteMatchday(matchday)
+            } catch (error: Exception) {
+                _uiState.update {
+                    it.copy(error = error.message ?: "No se pudo eliminar la jornada")
+                }
+            }
+        }
+    }
+
     fun shareMatch(
         matchId: Long,
         backgroundUri: Uri? = null,

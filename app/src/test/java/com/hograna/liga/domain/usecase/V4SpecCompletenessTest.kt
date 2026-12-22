@@ -92,7 +92,11 @@ class V4SpecCompletenessTest {
         }
         val ids = teams.map { repository.insertTeam(it) }
         val seededPairs = InitializeKnockoutBracketUseCase.seedTopVsBottom(ids)
-        assertEquals(listOf(ids[0], ids[3], ids[1], ids[2]), seededPairs)
+        val team1Id = checkNotNull(ids.getOrNull(0))
+        val team2Id = checkNotNull(ids.getOrNull(1))
+        val team3Id = checkNotNull(ids.getOrNull(2))
+        val team4Id = checkNotNull(ids.getOrNull(3))
+        assertEquals(listOf(team1Id, team4Id, team2Id, team3Id), seededPairs)
 
         val setupUseCase = SetupKnockoutPhaseUseCase(InitializeKnockoutBracketUseCase(repository))
         val setupResult = setupUseCase(
@@ -106,18 +110,21 @@ class V4SpecCompletenessTest {
         val finals = repository.getTiesByRoundSuspend(1)
         assertEquals(2, semis.size)
         assertEquals(1, finals.size)
-        assertEquals(ids[0], semis[0].teamAId)
-        assertEquals(ids[3], semis[0].teamBId)
+        val semi1 = checkNotNull(semis.firstOrNull())
+        assertEquals(team1Id, semi1.teamAId)
+        assertEquals(team4Id, semi1.teamBId)
 
         val completeMatch = CompleteMatchUseCase(repository)
         val advanceTie = AdvanceKnockoutTieUseCase(repository)
 
         // Complete Semifinal 1 (Ida & Vuelta) -> Team 1 wins 4-1 on aggregate
-        val semi1Legs = repository.getMatchesByTieSuspend(semis[0].id)
+        val semi1Legs = repository.getMatchesByTieSuspend(semi1.id)
         assertEquals(2, semi1Legs.size)
+        val firstLeg = checkNotNull(semi1Legs.firstOrNull())
+        val secondLeg = checkNotNull(semi1Legs.getOrNull(1))
         completeMatch.invoke(
             CompleteMatchInput(
-                matchId = semi1Legs[0].id,
+                matchId = firstLeg.id,
                 homeGoals = 2,
                 awayGoals = 0,
                 homeFouls = 1,
@@ -126,8 +133,8 @@ class V4SpecCompletenessTest {
                 mvpRating = 9.5,
                 playerEvents = listOf(
                     MatchPlayerEventEntity(
-                        matchId = semi1Legs[0].id,
-                        teamId = ids[0],
+                        matchId = firstLeg.id,
+                        teamId = team1Id,
                         playerName = "Portero 1",
                         eventType = "SAVE",
                         count = 4
@@ -137,7 +144,7 @@ class V4SpecCompletenessTest {
         )
         completeMatch.invoke(
             CompleteMatchInput(
-                matchId = semi1Legs[1].id,
+                matchId = secondLeg.id,
                 homeGoals = 1,
                 awayGoals = 2,
                 homeFouls = 2,
@@ -147,16 +154,16 @@ class V4SpecCompletenessTest {
                 playerEvents = emptyList()
             )
         )
-        val adv1 = advanceTie.invoke(semis[0].id)
-        assertEquals(KnockoutResult.WinnerDetermined(ids[0]), adv1)
+        val adv1 = advanceTie.invoke(semi1.id)
+        assertEquals(KnockoutResult.WinnerDetermined(team1Id), adv1)
 
         // Verify single goalkeeper column persisted on MatchEntity and survives Backup round-trip
-        repository.updateMatchPosterBackground(semi1Legs[0].id, "preset:CHAMPIONS")
+        repository.updateMatchPosterBackground(firstLeg.id, "preset:CHAMPIONS")
         val backupManager = TournamentBackupManager(context, database)
         val jsonBackup = backupManager.exportToJsonString()
         backupManager.importFromJsonString(jsonBackup)
 
-        val restoredLeg = repository.getMatchById(semi1Legs[0].id)!!
+        val restoredLeg = checkNotNull(repository.getMatchById(firstLeg.id))
         assertEquals("Portero 1", restoredLeg.homeGoalkeeperName)
         assertEquals(4, restoredLeg.homeGoalkeeperSaves)
         assertEquals("preset:CHAMPIONS", restoredLeg.customPosterBgUri)
