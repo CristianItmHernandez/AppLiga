@@ -30,13 +30,13 @@ class ShareStandingsGraphicUseCase @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
 
-    suspend fun share(
+    fun buildPayload(
         standings: List<StandingRow>,
         streaks: Map<Long, List<StreakBadgeType>>
-    ) {
+    ): StandingsSharePayload {
         require(standings.isNotEmpty()) { "No hay equipos para compartir la tabla" }
 
-        val payload = standings.take(10).mapIndexed { index, row ->
+        return standings.take(10).mapIndexed { index, row ->
             StandingWithStreakUiModel(
                 position = index + 1,
                 teamId = row.teamId,
@@ -55,8 +55,14 @@ class ShareStandingsGraphicUseCase @Inject constructor(
                 topTenTable = rows
             )
         }
+    }
 
-        val shareFile = withContext(Dispatchers.IO) {
+    suspend fun renderToFile(
+        standings: List<StandingRow>,
+        streaks: Map<Long, List<StreakBadgeType>>
+    ): File {
+        val payload = buildPayload(standings, streaks)
+        return withContext(Dispatchers.IO) {
             val crests = mutableMapOf<Long, Bitmap?>()
             try {
                 payload.topTenTable.forEach { team ->
@@ -79,6 +85,13 @@ class ShareStandingsGraphicUseCase @Inject constructor(
                 crests.values.filterNotNull().forEach(Bitmap::recycle)
             }
         }
+    }
+
+    suspend fun share(
+        standings: List<StandingRow>,
+        streaks: Map<Long, List<StreakBadgeType>>
+    ) {
+        val shareFile = renderToFile(standings, streaks)
 
         val uri = FileProvider.getUriForFile(
             context,
@@ -351,9 +364,23 @@ class ShareStandingsGraphicUseCase @Inject constructor(
             baseline,
             paint(ACCENT, 23f, Typeface.DEFAULT_BOLD)
         )
-        row.lastFiveStreak.takeLast(5).forEachIndexed { index, result ->
-            drawStreakBadge(canvas, 846f + index * 34f, top + 34f, result)
+        buildFiveDotsLeftToRight(row.lastFiveStreak).forEachIndexed { index, result ->
+            if (result != null) {
+                drawStreakBadge(canvas, 846f + index * 34f, top + 34f, result)
+            } else {
+                drawEmptyStreakSlot(canvas, 846f + index * 34f, top + 34f)
+            }
         }
+    }
+
+    private fun drawEmptyStreakSlot(canvas: Canvas, centerX: Float, centerY: Float) {
+        canvas.drawCircle(centerX, centerY, 12f, paint(TEXT))
+        canvas.drawCircle(
+            centerX,
+            centerY,
+            12f,
+            paint(EMPTY_BORDER, strokeWidth = 2f, style = Paint.Style.STROKE)
+        )
     }
 
     private fun drawStreakBadge(
@@ -449,5 +476,6 @@ class ShareStandingsGraphicUseCase @Inject constructor(
         val WIN = android.graphics.Color.rgb(22, 163, 74)
         val DRAW = android.graphics.Color.rgb(100, 116, 139)
         val LOSS = android.graphics.Color.rgb(239, 68, 68)
+        val EMPTY_BORDER = android.graphics.Color.rgb(203, 213, 225)
     }
 }

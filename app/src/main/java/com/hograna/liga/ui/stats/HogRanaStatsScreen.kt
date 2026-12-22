@@ -85,7 +85,7 @@ fun HogRanaStatsScreen(viewModel: StatsViewModel = hiltViewModel()) {
     ) {
         // Title
         Text(
-            "Estadísticas Liga Hog Rana",
+            "Estadísticas · La liga Alfa Bravo",
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
             color = TextPrimary,

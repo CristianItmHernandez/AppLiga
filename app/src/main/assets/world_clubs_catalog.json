@@ -1,0 +1,10 @@
+[
+  {"name": "Inter Miami CF", "leagueOrigin": "AMERICA", "continent": "AMERICA", "crestUrl": "https://media.api-sports.io/football/teams/9568.png"},
+  {"name": "LAFC", "leagueOrigin": "AMERICA", "continent": "AMERICA", "crestUrl": "https://media.api-sports.io/football/teams/1616.png"},
+  {"name": "LA Galaxy", "leagueOrigin": "AMERICA", "continent": "AMERICA", "crestUrl": "https://media.api-sports.io/football/teams/1605.png"},
+  {"name": "Alianza Lima", "leagueOrigin": "LIBERTADORES", "continent": "AMERICA", "crestUrl": "https://media.api-sports.io/football/teams/2553.png"},
+  {"name": "Universitario", "leagueOrigin": "LIBERTADORES", "continent": "AMERICA", "crestUrl": "https://media.api-sports.io/football/teams/2540.png"},
+  {"name": "Independiente del Valle", "leagueOrigin": "LIBERTADORES", "continent": "AMERICA", "crestUrl": "https://media.api-sports.io/football/teams/1153.png"},
+  {"name": "Newcastle United", "leagueOrigin": "EUROPE", "continent": "EUROPE", "crestUrl": "https://media.api-sports.io/football/teams/34.png"},
+  {"name": "Valencia CF", "leagueOrigin": "EUROPE", "continent": "EUROPE", "crestUrl": "https://media.api-sports.io/football/teams/532.png"}
+]

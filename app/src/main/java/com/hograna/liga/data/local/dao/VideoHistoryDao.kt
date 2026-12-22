@@ -14,6 +14,9 @@ interface VideoHistoryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertVideo(video: VideoHighlightEntity): Long
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertVideos(videos: List<VideoHighlightEntity>)
+
     @Delete
     suspend fun deleteVideo(video: VideoHighlightEntity)
 
@@ -22,4 +25,10 @@ interface VideoHistoryDao {
 
     @Query("SELECT * FROM video_highlights WHERE id = :id")
     suspend fun getVideoById(id: Long): VideoHighlightEntity?
+
+    @Query("SELECT * FROM video_highlights ORDER BY createdAt DESC")
+    suspend fun getAllVideosSuspend(): List<VideoHighlightEntity>
+
+    @Query("DELETE FROM video_highlights")
+    suspend fun clearAll()
 }

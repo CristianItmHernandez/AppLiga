@@ -76,6 +76,7 @@ fun MatchesTabsScreen(viewModel: MatchesViewModel = hiltViewModel()) {
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var matchToComplete by remember { mutableStateOf<MatchEntity?>(null) }
+    var matchToPreview by remember { mutableStateOf<MatchEntity?>(null) }
     var matchToDelete by remember { mutableStateOf<MatchEntity?>(null) }
     var matchToReassign by remember { mutableStateOf<MatchEntity?>(null) }
     var showManualMatchDialog by remember { mutableStateOf(false) }
@@ -109,6 +110,7 @@ fun MatchesTabsScreen(viewModel: MatchesViewModel = hiltViewModel()) {
                 uiState = uiState,
                 viewModel = viewModel,
                 onGenerateClick = { showGenerateDialog = true },
+                onPreviewMatch = { matchToPreview = it },
                 onCompleteMatch = { matchToComplete = it },
                 onDeleteMatch = { matchToDelete = it },
                 onManualPairing = {
@@ -210,10 +212,22 @@ fun MatchesTabsScreen(viewModel: MatchesViewModel = hiltViewModel()) {
 
     // Match detail sheet
     matchToComplete?.let { match ->
-        MatchDetailSheet(
+        MatchEditFormSheet(
             match = match,
             viewModel = viewModel,
             onDismiss = { matchToComplete = null }
+        )
+    }
+
+    matchToPreview?.let { match ->
+        MatchStatsPosterDialog(
+            match = match,
+            viewModel = viewModel,
+            onDismiss = { matchToPreview = null },
+            onShare = { backgroundUri, background ->
+                viewModel.shareMatch(match.id, backgroundUri, background)
+                matchToPreview = null
+            }
         )
     }
 
@@ -249,6 +263,7 @@ private fun RegularPhaseTab(
     uiState: MatchesUiState,
     viewModel: MatchesViewModel,
     onGenerateClick: () -> Unit,
+    onPreviewMatch: (MatchEntity) -> Unit,
     onCompleteMatch: (MatchEntity) -> Unit,
     onDeleteMatch: (MatchEntity) -> Unit,
     onManualPairing: (MatchEntity?) -> Unit,
@@ -324,6 +339,7 @@ private fun RegularPhaseTab(
                         match = match,
                         homeTeam = viewModel.teamById(match.homeTeamId),
                         awayTeam = viewModel.teamById(match.awayTeamId),
+                        onOpenPoster = { onPreviewMatch(match) },
                         onEdit = { onCompleteMatch(match) },
                         onEditPairing = { onManualPairing(match) },
                         onDelete = { onDeleteMatch(match) },
@@ -371,6 +387,7 @@ fun MatchCard(
     match: MatchEntity,
     homeTeam: com.hograna.liga.data.local.entity.TeamEntity?,
     awayTeam: com.hograna.liga.data.local.entity.TeamEntity?,
+    onOpenPoster: () -> Unit,
     onEdit: () -> Unit,
     onEditPairing: () -> Unit,
     onDelete: () -> Unit,
@@ -381,7 +398,7 @@ fun MatchCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onEdit() },
+            .clickable { onOpenPoster() },
         colors = CardDefaults.cardColors(containerColor = CardBackground),
         shape = RoundedCornerShape(12.dp)
     ) {

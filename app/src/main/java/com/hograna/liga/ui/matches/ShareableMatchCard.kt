@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -42,7 +43,8 @@ fun ShareableMatchCard(
     match: MatchEntity,
     homeTeam: TeamEntity?,
     awayTeam: TeamEntity?,
-    events: List<MatchPlayerEventEntity>
+    events: List<MatchPlayerEventEntity>,
+    backgroundColor: Color = Background
 ) {
     val scorers = events.filter { it.eventType == "GOAL" }
     val assisters = events.filter { it.eventType == "ASSIST" }
@@ -51,7 +53,7 @@ fun ShareableMatchCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Background, RoundedCornerShape(16.dp))
+            .background(backgroundColor, RoundedCornerShape(16.dp))
             .padding(16.dp)
     ) {
         // Top accent bar

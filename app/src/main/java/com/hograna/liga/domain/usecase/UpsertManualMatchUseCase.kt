@@ -56,11 +56,13 @@ class UpsertManualMatchUseCase @Inject constructor(
 
             val match = existing?.copy(
                 matchdayOrRound = input.matchday,
+                creationMode = "MANUAL",
                 homeTeamId = input.homeTeamId,
                 awayTeamId = input.awayTeamId
             ) ?: MatchEntity(
                 stage = "REGULAR",
                 matchdayOrRound = input.matchday,
+                creationMode = "MANUAL",
                 homeTeamId = input.homeTeamId,
                 awayTeamId = input.awayTeamId
             )

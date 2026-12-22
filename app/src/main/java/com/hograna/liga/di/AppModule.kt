@@ -2,7 +2,11 @@ package com.hograna.liga.di
 
 import android.content.Context
 import androidx.room.Room
+import com.hograna.liga.core.backup.TournamentBackupContract
+import com.hograna.liga.core.backup.TournamentBackupManager
 import com.hograna.liga.data.local.AppDatabase
+import com.hograna.liga.data.local.dao.BackupDao
+import com.hograna.liga.data.local.dao.CatalogClubDao
 import com.hograna.liga.data.local.dao.KnockoutTieDao
 import com.hograna.liga.data.local.dao.MatchDao
 import com.hograna.liga.data.local.dao.StandingsDao
@@ -25,7 +29,12 @@ object AppModule {
     @Singleton
     fun provideAppDatabase(@ApplicationContext context: Context): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, "liga_hog_rana.db")
+            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
             .build()
+
+    @Provides
+    @Singleton
+    fun provideCatalogClubDao(db: AppDatabase): CatalogClubDao = db.catalogClubDao()
 
     @Provides
     @Singleton
@@ -53,12 +62,32 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun provideBackupDao(db: AppDatabase): BackupDao = db.backupDao()
+
+    @Provides
+    @Singleton
+    fun provideTournamentBackupContract(
+        manager: TournamentBackupManager
+    ): TournamentBackupContract = manager
+
+    @Provides
+    @Singleton
     fun provideTournamentRepository(
+        @ApplicationContext context: Context,
+        catalogClubDao: CatalogClubDao,
         teamDao: TeamDao,
         matchDao: MatchDao,
         knockoutTieDao: KnockoutTieDao,
         videoHistoryDao: VideoHistoryDao,
         database: AppDatabase
     ): TournamentRepository =
-        TournamentRepository(teamDao, matchDao, knockoutTieDao, videoHistoryDao, database)
+        TournamentRepository(
+            context = context,
+            catalogClubDao = catalogClubDao,
+            teamDao = teamDao,
+            matchDao = matchDao,
+            knockoutTieDao = knockoutTieDao,
+            videoHistoryDao = videoHistoryDao,
+            database = database
+        )
 }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -31,11 +32,15 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -77,7 +82,7 @@ import com.hograna.liga.ui.theme.TextSecondary
 
 private enum class VideoSource(val label: String, val storedValue: String) {
     DRIVE("Google Drive", "GOOGLE_DRIVE"),
-    LOCAL("Teléfono", "LOCAL_URI")
+    LOCAL("Vídeo Local (Galería)", "LOCAL_URI")
 }
 
 @Composable
@@ -97,7 +102,7 @@ fun VideoHistoryScreen(viewModel: VideoViewModel = hiltViewModel()) {
                     if (player == null) player = ExoPlayer.Builder(context).build()
                 }
                 Lifecycle.Event.ON_STOP -> {
-                    player?.release()
+                    player.stopClearAndRelease()
                     player = null
                 }
                 else -> Unit
@@ -109,7 +114,7 @@ fun VideoHistoryScreen(viewModel: VideoViewModel = hiltViewModel()) {
         }
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            player?.release()
+            player.stopClearAndRelease()
             player = null
         }
     }
@@ -131,6 +136,16 @@ fun VideoHistoryScreen(viewModel: VideoViewModel = hiltViewModel()) {
         currentPlayer.setMediaItem(MediaItem.fromUri(video.videoUrlOrUri))
         currentPlayer.prepare()
         currentPlayer.playWhenReady = true
+    }
+
+    LaunchedEffect(uiState.videos, selectedVideo?.id) {
+        val selectedId = selectedVideo?.id ?: return@LaunchedEffect
+        if (uiState.videos.none { it.id == selectedId }) {
+            selectedVideo = null
+            player.stopClearAndRelease()
+            player = null
+            playbackError = null
+        }
     }
 
     Column(
@@ -206,7 +221,15 @@ fun VideoHistoryScreen(viewModel: VideoViewModel = hiltViewModel()) {
                         video = video,
                         isSelected = selectedVideo?.id == video.id,
                         onPlay = { selectedVideo = video },
-                        onDelete = { viewModel.deleteVideo(video) }
+                        onDelete = {
+                            if (selectedVideo?.id == video.id) {
+                                player.stopClearAndRelease()
+                                player = null
+                                selectedVideo = null
+                                playbackError = null
+                            }
+                            viewModel.deleteVideo(video)
+                        }
                     )
                 }
             }
@@ -215,6 +238,8 @@ fun VideoHistoryScreen(viewModel: VideoViewModel = hiltViewModel()) {
 
     if (showAddDialog) {
         AddVideoDialog(
+            completedMatches = uiState.completedMatches,
+            viewModel = viewModel,
             onDismiss = { showAddDialog = false },
             onSave = {
                 viewModel.addVideo(it)
@@ -289,16 +314,19 @@ private fun VideoHighlightCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddVideoDialog(
+    completedMatches: List<VideoMatchOption>,
+    viewModel: VideoViewModel,
     onDismiss: () -> Unit,
     onSave: (VideoHighlightEntity) -> Unit
 ) {
     val context = LocalContext.current
-    var homeTeam by remember { mutableStateOf("") }
-    var awayTeam by remember { mutableStateOf("") }
-    var score by remember { mutableStateOf("") }
-    var scorers by remember { mutableStateOf("") }
+    var selectedMatch by remember { mutableStateOf<VideoMatchOption?>(null) }
+    var selectedTeamId by remember { mutableStateOf<Long?>(null) }
+    var scorerName by remember { mutableStateOf("") }
+    var matchMenuExpanded by remember { mutableStateOf(false) }
     var driveUrl by remember { mutableStateOf("") }
     var source by remember { mutableStateOf(VideoSource.DRIVE) }
     var localVideoUri by remember { mutableStateOf<Uri?>(null) }
@@ -322,9 +350,9 @@ private fun AddVideoDialog(
     }
 
     val driveStream = driveStreamUrl(driveUrl)
-    val valid = homeTeam.isNotBlank() &&
-        awayTeam.isNotBlank() &&
-        score.isNotBlank() &&
+    val valid = selectedMatch != null &&
+        selectedTeamId != null &&
+        scorerName.isNotBlank() &&
         when (source) {
             VideoSource.DRIVE -> driveStream != null
             VideoSource.LOCAL -> localVideoUri != null
@@ -337,19 +365,142 @@ private fun AddVideoDialog(
         text = {
             Column(
                 modifier = Modifier
+                    .imePadding()
                     .heightIn(max = 520.dp)
                     .verticalScroll(rememberScrollState())
             ) {
-                VideoTextField("Equipo local", homeTeam) { homeTeam = it }
-                VideoTextField("Equipo visitante", awayTeam) { awayTeam = it }
-                VideoTextField("Marcador final", score) { score = it }
-                VideoTextField("Goleadores", scorers) { scorers = it }
+                Box {
+                    Button(
+                        onClick = { matchMenuExpanded = true },
+                        enabled = completedMatches.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = SurfaceVariant)
+                    ) {
+                        Text(
+                            selectedMatch?.let {
+                                "${it.homeTeam.name} ${it.match.homeGoals} - " +
+                                    "${it.match.awayGoals} ${it.awayTeam.name}"
+                            } ?: if (completedMatches.isEmpty()) {
+                                "No hay partidos finalizados"
+                            } else {
+                                "Seleccionar partido finalizado"
+                            },
+                            color = TextPrimary
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = matchMenuExpanded,
+                        onDismissRequest = { matchMenuExpanded = false }
+                    ) {
+                        completedMatches.forEach { option ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        "${option.homeTeam.name} ${option.match.homeGoals} - " +
+                                            "${option.match.awayGoals} ${option.awayTeam.name}"
+                                    )
+                                },
+                                onClick = {
+                                    selectedMatch = option
+                                    selectedTeamId = null
+                                    matchMenuExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
 
-                VideoSource.entries.forEach { option ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = source == option, onClick = { source = option })
-                        TextButton(onClick = { source = option }) {
-                            Text(option.label, color = TextPrimary)
+                selectedMatch?.let { option ->
+                    Text(
+                        "Selecciona el equipo del goleador",
+                        color = TextSecondary,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 12.dp)
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(option.homeTeam, option.awayTeam).forEach { team ->
+                            Button(
+                                onClick = { 
+                                    selectedTeamId = team.id
+                                    scorerName = "" // Reset to force selection from combo
+                                },
+                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (selectedTeamId == team.id) {
+                                        GreenNeon
+                                    } else {
+                                        SurfaceVariant
+                                    }
+                                )
+                            ) {
+                                Text(
+                                    team.name,
+                                    color = if (selectedTeamId == team.id) Background else TextPrimary,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+
+                selectedTeamId?.let { teamId ->
+                    val scorersFlow = remember(selectedMatch?.match?.id, teamId) {
+                        viewModel.getScorersForMatchAndTeam(selectedMatch?.match?.id ?: 0, teamId)
+                    }
+                    val scorersByTeam by scorersFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+                    var expanded by remember { mutableStateOf(false) }
+
+                    ExposedDropdownMenuBox(
+                        expanded = expanded,
+                        onExpandedChange = { expanded = it },
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = scorerName,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Goleador del partido", color = TextDisabled) },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                            colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
+                            modifier = Modifier.menuAnchor().fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = expanded,
+                            onDismissRequest = { expanded = false }
+                        ) {
+                            if (scorersByTeam.isEmpty()) {
+                                DropdownMenuItem(
+                                    text = { Text("Agrega al menos un goleador primero", color = ErrorRed) },
+                                    onClick = { expanded = false }
+                                )
+                            } else {
+                                scorersByTeam.distinctBy { it.playerName }.forEach { scorer ->
+                                    DropdownMenuItem(
+                                        text = { Text(scorer.playerName) },
+                                        onClick = {
+                                            scorerName = scorer.playerName
+                                            expanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    VideoSource.entries.forEach { option ->
+                        Button(
+                            onClick = { source = option },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (source == option) GreenNeon else SurfaceVariant
+                            )
+                        ) {
+                            Text(
+                                option.label,
+                                color = if (source == option) Background else TextPrimary
+                            )
                         }
                     }
                 }
@@ -393,10 +544,15 @@ private fun AddVideoDialog(
                     }
                     onSave(
                         VideoHighlightEntity(
-                            homeTeamName = homeTeam.trim(),
-                            awayTeamName = awayTeam.trim(),
-                            scoreSummary = score.trim(),
-                            scorersList = scorers.trim(),
+                            matchId = selectedMatch?.match?.id,
+                            scoringTeamId = selectedTeamId,
+                            scorerName = scorerName.trim(),
+                            homeTeamName = selectedMatch?.homeTeam?.name.orEmpty(),
+                            awayTeamName = selectedMatch?.awayTeam?.name.orEmpty(),
+                            scoreSummary = selectedMatch?.let {
+                                "${it.match.homeGoals} - ${it.match.awayGoals}"
+                            }.orEmpty(),
+                            scorersList = scorerName.trim(),
                             videoSourceType = source.storedValue,
                             videoUrlOrUri = url
                         )
@@ -444,4 +600,11 @@ private fun driveStreamUrl(raw: String): String? {
     val fileId = uri.getQueryParameter("id") ?: idFromPath ?: return null
     if (!fileId.matches(Regex("[A-Za-z0-9_-]+"))) return null
     return "https://drive.google.com/uc?export=download&id=$fileId"
+}
+
+private fun ExoPlayer?.stopClearAndRelease() {
+    this ?: return
+    stop()
+    clearMediaItems()
+    release()
 }

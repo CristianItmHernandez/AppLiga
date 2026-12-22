@@ -15,10 +15,21 @@ sealed class InitializeBracketResult {
 class InitializeKnockoutBracketUseCase @Inject constructor(
     private val repository: TournamentRepository
 ) {
-    suspend fun invoke(teamIds: List<Long>): InitializeBracketResult {
-        if (teamIds.size < 16) return InitializeBracketResult.NotEnoughTeams
-        if (teamIds.size != 16 || teamIds.distinct().size != 16) {
-            return InitializeBracketResult.InvalidSelection("Selecciona 16 equipos distintos para los octavos")
+    suspend fun invoke(
+        teamIds: List<Long>,
+        bracketSize: Int = teamIds.size,
+        creationMode: String = "AUTO"
+    ): InitializeBracketResult {
+        if (bracketSize !in VALID_BRACKET_SIZES) {
+            return InitializeBracketResult.InvalidSelection(
+                "El tamaño de eliminatoria debe ser de 4, 8 o 16 equipos"
+            )
+        }
+        if (teamIds.size < bracketSize) return InitializeBracketResult.NotEnoughTeams
+        if (teamIds.size != bracketSize || teamIds.distinct().size != bracketSize) {
+            return InitializeBracketResult.InvalidSelection(
+                "Selecciona $bracketSize equipos distintos para iniciar las eliminatorias"
+            )
         }
 
         return try {
@@ -30,10 +41,12 @@ class InitializeKnockoutBracketUseCase @Inject constructor(
                 return InitializeBracketResult.InvalidSelection("La selección contiene equipos no registrados")
             }
 
+            val startingRound = bracketSize / 2
+            val activeRounds = listOf(8, 4, 2, 1).filter { it <= startingRound }
             val ties = buildList {
-                listOf(8, 4, 2, 1).forEach { round ->
+                activeRounds.forEach { round ->
                     repeat(round) { slot ->
-                        val firstRound = round == 8
+                        val firstRound = round == startingRound
                         add(
                             KnockoutTieEntity(
                                 round = round,
@@ -46,12 +59,30 @@ class InitializeKnockoutBracketUseCase @Inject constructor(
                 }
             }
             val firstRoundTeams = ties
-                .filter { it.round == 8 }
+                .filter { it.round == startingRound }
                 .map { requireNotNull(it.teamAId) to requireNotNull(it.teamBId) }
-            repository.initializeBracket(ties, firstRoundTeams)
+            repository.initializeBracket(ties, firstRoundTeams, creationMode = creationMode)
             InitializeBracketResult.Success
         } catch (error: Exception) {
             InitializeBracketResult.Error(error)
+        }
+    }
+
+    companion object {
+        val VALID_BRACKET_SIZES = setOf(4, 8, 16)
+
+        /**
+         * Pairs ranked teams as 1° vs N°, 2° vs (N-1)°, etc.
+         */
+        fun seedTopVsBottom(rankedTeamIds: List<Long>): List<Long> {
+            val n = rankedTeamIds.size
+            if (n < 2 || n % 2 != 0) return rankedTeamIds
+            return buildList(n) {
+                for (i in 0 until n / 2) {
+                    add(rankedTeamIds[i])
+                    add(rankedTeamIds[n - 1 - i])
+                }
+            }
         }
     }
 }

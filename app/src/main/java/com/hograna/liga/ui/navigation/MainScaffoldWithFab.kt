@@ -1,22 +1,37 @@
 package com.hograna.liga.ui.navigation
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SportsScore
 import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,6 +40,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -32,14 +51,15 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.hograna.liga.R
 import com.hograna.liga.ui.matches.MatchesTabsScreen
+import com.hograna.liga.ui.settings.SettingsModalSheet
+import com.hograna.liga.ui.standings.FullStreakHistorySheet
 import com.hograna.liga.ui.standings.StandingsScreen
-import com.hograna.liga.ui.stats.HogRanaStatsScreen
-import com.hograna.liga.ui.teams.AddTeamModalSheet
+import com.hograna.liga.ui.stats.LeagueStatsScreen
+import com.hograna.liga.ui.teams.AddTeamTwoStepSheet
 import com.hograna.liga.ui.theme.Background
+import com.hograna.liga.ui.theme.ErrorRed
 import com.hograna.liga.ui.theme.GreenNeon
-import com.hograna.liga.ui.theme.Surface
 import com.hograna.liga.ui.theme.TextDisabled
-import com.hograna.liga.ui.theme.TextPrimary
 import com.hograna.liga.ui.videos.VideoHistoryScreen
 
 private enum class AppDestination(val route: String) {
@@ -50,20 +70,120 @@ private enum class AppDestination(val route: String) {
 }
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 fun MainScaffoldWithFab() {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
+    val colors = MaterialTheme.colorScheme
 
     var showAddTeamSheet by rememberSaveable { mutableStateOf(false) }
+    var showStreakHistorySheet by rememberSaveable { mutableStateOf(false) }
+    var showSettingsSheet by rememberSaveable { mutableStateOf(false) }
+    var showBackupMenu by remember { mutableStateOf(false) }
+
+    val backupViewModel: TournamentBackupViewModel = hiltViewModel()
+    val backupState by backupViewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        uri?.let(backupViewModel::export)
+    }
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri?.let(backupViewModel::import)
+    }
+
+    LaunchedEffect(backupState.message) {
+        backupState.message?.let { message ->
+            snackbarHostState.showSnackbar(message)
+            backupViewModel.dismissMessage()
+        }
+    }
 
     Scaffold(
-        containerColor = Background,
+        containerColor = colors.background,
+        topBar = {
+            CenterAlignedTopAppBar(
+                navigationIcon = {
+                    IconButton(onClick = { showStreakHistorySheet = true }) {
+                        Icon(
+                            imageVector = Icons.Default.History,
+                            contentDescription = "Historial de rachas",
+                            tint = colors.primary
+                        )
+                    }
+                },
+                title = {
+                    Text(
+                        text = stringResource(R.string.app_name),
+                        color = colors.onSurface,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                actions = {
+                    IconButton(onClick = { showSettingsSheet = true }) {
+                        Icon(
+                            imageVector = Icons.Default.Settings,
+                            contentDescription = "Ajustes",
+                            tint = colors.onSurface
+                        )
+                    }
+                    Box {
+                        IconButton(
+                            onClick = { showBackupMenu = true },
+                            enabled = !backupState.isWorking
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.MoreVert,
+                                contentDescription = "Más opciones",
+                                tint = colors.onSurface
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showBackupMenu,
+                            onDismissRequest = { showBackupMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Exportar datos (respaldo)") },
+                                onClick = {
+                                    showBackupMenu = false
+                                    exportLauncher.launch("liga_alfa_bravo_backup.json")
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Importar datos (restaurar)") },
+                                onClick = {
+                                    showBackupMenu = false
+                                    importLauncher.launch(
+                                        arrayOf("application/json", "text/*")
+                                    )
+                                }
+                            )
+                        }
+                    }
+                },
+                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                    containerColor = colors.surface
+                )
+            )
+        },
+        snackbarHost = {
+            SnackbarHost(snackbarHostState) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    containerColor = if (backupState.isError) ErrorRed else colors.surface,
+                    contentColor = colors.onSurface
+                )
+            }
+        },
         bottomBar = {
             Box {
                 NavigationBar(
-                    containerColor = Surface,
-                    tonalElevation = androidx.compose.ui.unit.Dp(0f)
+                    containerColor = colors.surface,
+                    tonalElevation = Dp(0f)
                 ) {
                     NavigationBarItem(
                         selected = currentRoute == AppDestination.STANDINGS.route,
@@ -93,7 +213,6 @@ fun MainScaffoldWithFab() {
                         colors = navBarItemColors()
                     )
 
-                    // Empty center slot — FAB floats above
                     NavigationBarItem(
                         selected = false,
                         onClick = {},
@@ -131,7 +250,6 @@ fun MainScaffoldWithFab() {
                     )
                 }
 
-                // Central FAB elevated above the NavigationBar
                 FloatingActionButton(
                     onClick = { showAddTeamSheet = true },
                     modifier = Modifier.align(Alignment.TopCenter),
@@ -150,13 +268,19 @@ fun MainScaffoldWithFab() {
         ) {
             composable(AppDestination.STANDINGS.route) { StandingsScreen() }
             composable(AppDestination.MATCHES.route) { MatchesTabsScreen() }
-            composable(AppDestination.STATS.route) { HogRanaStatsScreen() }
+            composable(AppDestination.STATS.route) { LeagueStatsScreen() }
             composable(AppDestination.VIDEOS.route) { VideoHistoryScreen() }
         }
     }
 
     if (showAddTeamSheet) {
-        AddTeamModalSheet(onDismiss = { showAddTeamSheet = false })
+        AddTeamTwoStepSheet(onDismiss = { showAddTeamSheet = false })
+    }
+    if (showStreakHistorySheet) {
+        FullStreakHistorySheet(onDismiss = { showStreakHistorySheet = false })
+    }
+    if (showSettingsSheet) {
+        SettingsModalSheet(onDismiss = { showSettingsSheet = false })
     }
 }
 

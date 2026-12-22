@@ -1,28 +1,89 @@
 package com.hograna.liga.data.repository
 
+import android.content.Context
+import androidx.room.withTransaction
+import com.hograna.liga.data.catalog.CatalogTeam
+import com.hograna.liga.data.catalog.PredefinedTeamsCatalog
+import com.hograna.liga.data.local.AppDatabase
+import com.hograna.liga.data.local.dao.CatalogClubDao
 import com.hograna.liga.data.local.dao.KnockoutTieDao
 import com.hograna.liga.data.local.dao.MatchDao
 import com.hograna.liga.data.local.dao.TeamDao
 import com.hograna.liga.data.local.dao.VideoHistoryDao
-import com.hograna.liga.data.local.AppDatabase
+import com.hograna.liga.data.local.entity.CatalogClubEntity
 import com.hograna.liga.data.local.entity.KnockoutTieEntity
 import com.hograna.liga.data.local.entity.MatchEntity
 import com.hograna.liga.data.local.entity.MatchPlayerEventEntity
 import com.hograna.liga.data.local.entity.TeamEntity
 import com.hograna.liga.data.local.entity.VideoHighlightEntity
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import androidx.room.withTransaction
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.json.Json
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class TournamentRepository @Inject constructor(
+class TournamentRepository(
+    private val context: Context?,
+    private val catalogClubDao: CatalogClubDao,
     private val teamDao: TeamDao,
     private val matchDao: MatchDao,
     private val knockoutTieDao: KnockoutTieDao,
     private val videoHistoryDao: VideoHistoryDao,
     private val database: AppDatabase
 ) {
+    @Inject
+    constructor(
+        teamDao: TeamDao,
+        matchDao: MatchDao,
+        knockoutTieDao: KnockoutTieDao,
+        videoHistoryDao: VideoHistoryDao,
+        database: AppDatabase
+    ) : this(
+        context = null,
+        catalogClubDao = database.catalogClubDao(),
+        teamDao = teamDao,
+        matchDao = matchDao,
+        knockoutTieDao = knockoutTieDao,
+        videoHistoryDao = videoHistoryDao,
+        database = database
+    )
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    // ---- World Clubs Catalog ----
+
+    suspend fun ensureCatalogSeeded() = withContext(Dispatchers.IO) {
+        if (catalogClubDao.count() > 0) return@withContext
+        val fromAssets = runCatching {
+            context?.assets?.open("world_clubs_catalog.json")
+                ?.bufferedReader(Charsets.UTF_8)
+                ?.use { reader -> json.decodeFromString<List<CatalogTeam>>(reader.readText()) }
+                .orEmpty()
+        }.getOrDefault(emptyList())
+
+        val combined = (PredefinedTeamsCatalog.ALL + fromAssets)
+            .distinctBy { "${it.name}|${it.leagueOrigin}" }
+            .map { it.toEntity() }
+        catalogClubDao.insertAll(combined)
+    }
+
+    fun observeCatalogClubs(
+        league: String?,
+        continent: String?,
+        query: String,
+        limit: Int = 200,
+        offset: Int = 0
+    ): Flow<List<CatalogClubEntity>> =
+        catalogClubDao.observeCatalog(
+            league = league,
+            continent = continent,
+            query = query.trim(),
+            limit = limit,
+            offset = offset
+        )
 
     // ---- Teams ----
 
@@ -45,6 +106,8 @@ class TournamentRepository @Inject constructor(
 
     fun getRegularMatches(): Flow<List<MatchEntity>> = matchDao.getRegularMatches()
 
+    fun getCompletedMatches(): Flow<List<MatchEntity>> = matchDao.getCompletedMatches()
+
     fun getKnockoutMatches(): Flow<List<MatchEntity>> = matchDao.getKnockoutMatches()
 
     fun getLatestMatchday(): Flow<Int?> = matchDao.getLatestMatchday()
@@ -55,10 +118,13 @@ class TournamentRepository @Inject constructor(
 
     suspend fun updateMatch(match: MatchEntity) = matchDao.updateMatch(match)
 
+    suspend fun updateMatchPosterBackground(matchId: Long, customPosterBgUri: String?) =
+        matchDao.updateCustomPosterBgUri(matchId, customPosterBgUri)
+
     suspend fun completeMatch(match: MatchEntity, events: List<MatchPlayerEventEntity>) =
         matchDao.completeMatch(match, events)
 
-    suspend fun deleteMatchById(matchId: Long) = matchDao.deleteMatchById(matchId)
+    suspend fun deleteMatchById(matchId: Long) = matchDao.deleteMatchAndCleanup(matchId)
 
     suspend fun getMatchById(matchId: Long): MatchEntity? = matchDao.getMatchById(matchId)
 
@@ -97,21 +163,25 @@ class TournamentRepository @Inject constructor(
 
     suspend fun initializeBracket(
         ties: List<KnockoutTieEntity>,
-        firstRoundTeams: List<Pair<Long, Long>>
+        firstRoundTeams: List<Pair<Long, Long>>,
+        creationMode: String = "AUTO"
     ) {
+        require(ties.isNotEmpty()) { "No hay llaves para inicializar" }
+        val startingRound = ties.maxOf { it.round }
         database.withTransaction {
             check(knockoutTieDao.getAllTiesSuspend().isEmpty()) {
                 "El bracket ya está iniciado"
             }
             val tieIds = knockoutTieDao.insertTies(ties)
-            val firstRoundIndices = ties.indices.filter { ties[it].round == 8 }
+            val firstRoundIndices = ties.indices.filter { ties[it].round == startingRound }
             val matches = firstRoundIndices.flatMapIndexed { index, tieIndex ->
                 val (teamA, teamB) = firstRoundTeams[index]
                 val tieId = tieIds[tieIndex]
                 listOf(
                     MatchEntity(
                         stage = "KNOCKOUT",
-                        matchdayOrRound = 8,
+                        matchdayOrRound = startingRound,
+                        creationMode = creationMode,
                         knockoutTieId = tieId,
                         legNumber = 1,
                         homeTeamId = teamA,
@@ -119,7 +189,8 @@ class TournamentRepository @Inject constructor(
                     ),
                     MatchEntity(
                         stage = "KNOCKOUT",
-                        matchdayOrRound = 8,
+                        matchdayOrRound = startingRound,
+                        creationMode = creationMode,
                         knockoutTieId = tieId,
                         legNumber = 2,
                         homeTeamId = teamB,
@@ -128,6 +199,13 @@ class TournamentRepository @Inject constructor(
                 )
             }
             matchDao.insertMatches(matches)
+        }
+    }
+
+    suspend fun resetBracket() {
+        database.withTransaction {
+            matchDao.deleteKnockoutMatches()
+            knockoutTieDao.clearAll()
         }
     }
 

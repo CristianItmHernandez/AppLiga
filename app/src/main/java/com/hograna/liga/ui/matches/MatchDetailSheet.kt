@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -61,6 +62,7 @@ import com.hograna.liga.data.local.entity.TeamEntity
 import com.hograna.liga.domain.usecase.CompleteMatchInput
 import com.hograna.liga.ui.theme.Background
 import com.hograna.liga.ui.theme.CardBackground
+import com.hograna.liga.ui.theme.ErrorRed
 import com.hograna.liga.ui.theme.GoldAccent
 import com.hograna.liga.ui.theme.GreenNeon
 import com.hograna.liga.ui.theme.Surface
@@ -68,7 +70,6 @@ import com.hograna.liga.ui.theme.SurfaceVariant
 import com.hograna.liga.ui.theme.TextDisabled
 import com.hograna.liga.ui.theme.TextPrimary
 import com.hograna.liga.ui.theme.TextSecondary
-import com.hograna.liga.ui.theme.YellowCard
 import kotlinx.coroutines.launch
 
 private data class PlayerEventDraft(
@@ -104,8 +105,17 @@ fun MatchDetailSheet(
     val awayTeam = viewModel.teamById(match.awayTeamId)
 
     // Local draft state initialized from existing match data
-    var homeGoals by remember { mutableIntStateOf(match.homeGoals) }
-    var awayGoals by remember { mutableIntStateOf(match.awayGoals) }
+    val scorers = remember(match.id) { mutableStateListOf<PlayerEventDraft>() }
+    val homeGoals by remember(match.id) {
+        androidx.compose.runtime.derivedStateOf {
+            scorers.filter { it.teamId == match.homeTeamId }.sumOf { it.count }
+        }
+    }
+    val awayGoals by remember(match.id) {
+        androidx.compose.runtime.derivedStateOf {
+            scorers.filter { it.teamId == match.awayTeamId }.sumOf { it.count }
+        }
+    }
     var homeFouls by remember { mutableIntStateOf(match.homeFouls) }
     var awayFouls by remember { mutableIntStateOf(match.awayFouls) }
     var mvpName by remember { mutableStateOf(match.mvpPlayerName ?: "") }
@@ -113,13 +123,29 @@ fun MatchDetailSheet(
 
     val eventFlow = remember(match.id) { viewModel.playerEvents(match.id) }
     val savedEvents by eventFlow.collectAsStateWithLifecycle(initialValue = null)
-    val scorers = remember(match.id) { mutableStateListOf<PlayerEventDraft>() }
     val assisters = remember(match.id) { mutableStateListOf<PlayerEventDraft>() }
-    val homeGoalkeepers = remember(match.id) { mutableStateListOf<PlayerEventDraft>() }
-    val awayGoalkeepers = remember(match.id) { mutableStateListOf<PlayerEventDraft>() }
+    var homeGoalkeeper by remember(match.id) {
+        mutableStateOf(
+            PlayerEventDraft(
+                name = match.homeGoalkeeperName.orEmpty(),
+                count = match.homeGoalkeeperSaves.coerceAtLeast(1),
+                teamId = match.homeTeamId
+            )
+        )
+    }
+    var awayGoalkeeper by remember(match.id) {
+        mutableStateOf(
+            PlayerEventDraft(
+                name = match.awayGoalkeeperName.orEmpty(),
+                count = match.awayGoalkeeperSaves.coerceAtLeast(1),
+                teamId = match.awayTeamId ?: match.homeTeamId
+            )
+        )
+    }
     val yellowCards = remember(match.id) { mutableStateListOf<PlayerEventDraft>() }
     val redCards = remember(match.id) { mutableStateListOf<PlayerEventDraft>() }
     var eventsLoaded by remember(match.id) { mutableStateOf(false) }
+    var mvpError by remember(match.id) { mutableStateOf(false) }
     val playerTeams = listOfNotNull(homeTeam, awayTeam)
     val defaultTeamId = match.homeTeamId
 
@@ -132,11 +158,11 @@ fun MatchDetailSheet(
         events.filter { it.eventType == "ASSIST" }.forEach {
             assisters.add(PlayerEventDraft(it.playerName, it.count, it.teamId))
         }
-        events.filter { it.eventType == "SAVE" && it.teamId == match.homeTeamId }.forEach {
-            homeGoalkeepers.add(PlayerEventDraft(it.playerName, it.count, it.teamId))
+        events.firstOrNull { it.eventType == "SAVE" && it.teamId == match.homeTeamId }?.let {
+            homeGoalkeeper = PlayerEventDraft(it.playerName, it.count, it.teamId)
         }
-        events.filter { it.eventType == "SAVE" && it.teamId == match.awayTeamId }.forEach {
-            awayGoalkeepers.add(PlayerEventDraft(it.playerName, it.count, it.teamId))
+        events.firstOrNull { it.eventType == "SAVE" && it.teamId == match.awayTeamId }?.let {
+            awayGoalkeeper = PlayerEventDraft(it.playerName, it.count, it.teamId)
         }
         events.filter { it.eventType == "YELLOW_CARD" }.forEach {
             yellowCards.add(PlayerEventDraft(it.playerName, it.count, it.teamId))
@@ -154,6 +180,7 @@ fun MatchDetailSheet(
     ) {
         Column(
             modifier = Modifier
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
@@ -182,31 +209,27 @@ fun MatchDetailSheet(
                         model = homeTeam?.crestUri,
                         contentDescription = null,
                         modifier = Modifier.size(48.dp).clip(CircleShape),
-                        contentScale = ContentScale.Fit
+                        contentScale = ContentScale.Fit,
+                        error = coil.compose.rememberAsyncImagePainter(com.hograna.liga.R.drawable.ic_launcher_foreground)
                     )
                     Text(homeTeam?.name ?: "Local", fontSize = 12.sp, color = TextPrimary)
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
-                    GoalCounter(
-                        label = homeTeam?.name?.take(3) ?: "LOC",
-                        value = homeGoals,
-                        onIncrement = { homeGoals++ },
-                        onDecrement = { if (homeGoals > 0) homeGoals-- }
+                    Text(
+                        "$homeGoals - $awayGoals",
+                        fontSize = 32.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = TextPrimary
                     )
                     Text("vs", fontSize = 14.sp, color = TextDisabled)
-                    GoalCounter(
-                        label = awayTeam?.name?.take(3) ?: "VIS",
-                        value = awayGoals,
-                        onIncrement = { awayGoals++ },
-                        onDecrement = { if (awayGoals > 0) awayGoals-- }
-                    )
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
                     AsyncImage(
                         model = awayTeam?.crestUri,
                         contentDescription = null,
                         modifier = Modifier.size(48.dp).clip(CircleShape),
-                        contentScale = ContentScale.Fit
+                        contentScale = ContentScale.Fit,
+                        error = coil.compose.rememberAsyncImagePainter(com.hograna.liga.R.drawable.ic_launcher_foreground)
                     )
                     Text(awayTeam?.name ?: "Visitante", fontSize = 12.sp, color = TextPrimary)
                 }
@@ -248,34 +271,40 @@ fun MatchDetailSheet(
             SectionDivider()
 
             // Goalkeepers saves
-            SectionHeader("🧤 Atajadas Local (${homeTeam?.name ?: ""})") {
-                homeGoalkeepers.add(PlayerEventDraft(teamId = defaultTeamId))
-            }
-            homeGoalkeepers.forEachIndexed { i, draft ->
-                PlayerEventRow(
-                    draft = draft,
-                    onNameChange = { homeGoalkeepers[i] = homeGoalkeepers[i].copy(name = it) },
-                    onCountChange = { homeGoalkeepers[i] = homeGoalkeepers[i].copy(count = it) },
-                    onRemove = { homeGoalkeepers.removeAt(i) },
-                    countLabel = "Atajadas",
-                    teams = playerTeams,
-                    onTeamChange = { homeGoalkeepers[i] = homeGoalkeepers[i].copy(teamId = it) }
-                )
-            }
-            SectionHeader("🧤 Atajadas Visitante (${awayTeam?.name ?: ""})") {
-                awayGoalkeepers.add(PlayerEventDraft(teamId = match.awayTeamId ?: defaultTeamId))
-            }
-            awayGoalkeepers.forEachIndexed { i, draft ->
-                PlayerEventRow(
-                    draft = draft,
-                    onNameChange = { awayGoalkeepers[i] = awayGoalkeepers[i].copy(name = it) },
-                    onCountChange = { awayGoalkeepers[i] = awayGoalkeepers[i].copy(count = it) },
-                    onRemove = { awayGoalkeepers.removeAt(i) },
-                    countLabel = "Atajadas",
-                    teams = playerTeams,
-                    onTeamChange = { awayGoalkeepers[i] = awayGoalkeepers[i].copy(teamId = it) }
-                )
-            }
+            Text(
+                "🧤 Atajadas Local (${homeTeam?.name.orEmpty()})",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = TextPrimary
+            )
+            PlayerEventRow(
+                draft = homeGoalkeeper,
+                onNameChange = { homeGoalkeeper = homeGoalkeeper.copy(name = it) },
+                onCountChange = { homeGoalkeeper = homeGoalkeeper.copy(count = it) },
+                onRemove = {},
+                countLabel = "Atajadas",
+                teams = playerTeams,
+                onTeamChange = {},
+                showRemove = false,
+                showTeamSelector = false
+            )
+            Text(
+                "🧤 Atajadas Visitante (${awayTeam?.name.orEmpty()})",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = TextPrimary
+            )
+            PlayerEventRow(
+                draft = awayGoalkeeper,
+                onNameChange = { awayGoalkeeper = awayGoalkeeper.copy(name = it) },
+                onCountChange = { awayGoalkeeper = awayGoalkeeper.copy(count = it) },
+                onRemove = {},
+                countLabel = "Atajadas",
+                teams = playerTeams,
+                onTeamChange = {},
+                showRemove = false,
+                showTeamSelector = false
+            )
 
             Spacer(modifier = Modifier.height(8.dp))
             SectionDivider()
@@ -320,8 +349,12 @@ fun MatchDetailSheet(
             Spacer(modifier = Modifier.height(8.dp))
             OutlinedTextField(
                 value = mvpName,
-                onValueChange = { mvpName = it },
-                label = { Text("Nombre del jugador", color = TextDisabled) },
+                onValueChange = {
+                    mvpName = it
+                    mvpError = it.isBlank() && mvpRating > 1.0
+                },
+                isError = mvpError,
+                label = { Text(if (mvpError) "Campo obligatorio" else "Nombre del jugador", color = if (mvpError) ErrorRed else TextDisabled) },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(
@@ -343,7 +376,10 @@ fun MatchDetailSheet(
                 )
                 Slider(
                     value = mvpRating,
-                    onValueChange = { mvpRating = it },
+                    onValueChange = { 
+                        mvpRating = it
+                        mvpError = mvpName.isBlank() && it > 1.0
+                    },
                     valueRange = 1f..10f,
                     steps = 89,
                     modifier = Modifier.weight(1f),
@@ -360,8 +396,8 @@ fun MatchDetailSheet(
                 onClick = {
                     val allEvents = scorers.toMatchEvents(match.id, "GOAL") +
                         assisters.toMatchEvents(match.id, "ASSIST") +
-                        homeGoalkeepers.toMatchEvents(match.id, "SAVE") +
-                        awayGoalkeepers.toMatchEvents(match.id, "SAVE") +
+                        listOf(homeGoalkeeper).toMatchEvents(match.id, "SAVE") +
+                        listOf(awayGoalkeeper).toMatchEvents(match.id, "SAVE") +
                         yellowCards.toMatchEvents(match.id, "YELLOW_CARD") +
                         redCards.toMatchEvents(match.id, "RED_CARD")
 
@@ -376,13 +412,17 @@ fun MatchDetailSheet(
                             mvpRating = mvpName.trim()
                                 .takeIf { it.isNotBlank() }
                                 ?.let { mvpRating.toDouble() },
-                            playerEvents = allEvents
+                            playerEvents = allEvents,
+                            homeGoalkeeperName = homeGoalkeeper.name.trim().ifBlank { null },
+                            homeGoalkeeperSaves = homeGoalkeeper.count.takeIf { homeGoalkeeper.name.isNotBlank() },
+                            awayGoalkeeperName = awayGoalkeeper.name.trim().ifBlank { null },
+                            awayGoalkeeperSaves = awayGoalkeeper.count.takeIf { awayGoalkeeper.name.isNotBlank() }
                         )
                     )
                     scope.launch { sheetState.hide() }
                     onDismiss()
                 },
-                enabled = eventsLoaded,
+                enabled = eventsLoaded && !mvpError,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = GreenNeon)
             ) {
@@ -426,7 +466,9 @@ private fun PlayerEventRow(
     onRemove: () -> Unit,
     countLabel: String = "Cantidad",
     teams: List<TeamEntity>,
-    onTeamChange: (Long) -> Unit
+    onTeamChange: (Long) -> Unit,
+    showRemove: Boolean = true,
+    showTeamSelector: Boolean = true
 ) {
     var teamMenuExpanded by remember(draft.teamId) { mutableStateOf(false) }
     Column(
@@ -466,11 +508,13 @@ private fun PlayerEventRow(
                     Icon(Icons.Default.Add, contentDescription = null, tint = GreenNeon, modifier = Modifier.size(14.dp))
                 }
             }
-            IconButton(onClick = onRemove, modifier = Modifier.size(28.dp)) {
-                Icon(Icons.Default.Close, contentDescription = null, tint = Color(0xFFE74C3C), modifier = Modifier.size(14.dp))
+            if (showRemove) {
+                IconButton(onClick = onRemove, modifier = Modifier.size(28.dp)) {
+                    Icon(Icons.Default.Close, contentDescription = null, tint = Color(0xFFE74C3C), modifier = Modifier.size(14.dp))
+                }
             }
         }
-        if (teams.size > 1) {
+        if (showTeamSelector && teams.size > 1) {
             Box {
                 TextButton(onClick = { teamMenuExpanded = true }) {
                     Text(
@@ -494,19 +538,6 @@ private fun PlayerEventRow(
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun GoalCounter(label: String, value: Int, onIncrement: () -> Unit, onDecrement: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onDecrement, modifier = Modifier.size(32.dp)) {
-            Icon(Icons.Default.Remove, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(16.dp))
-        }
-        Text("$value", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = TextPrimary, modifier = Modifier.width(36.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        IconButton(onClick = onIncrement, modifier = Modifier.size(32.dp)) {
-            Icon(Icons.Default.Add, contentDescription = null, tint = GreenNeon, modifier = Modifier.size(16.dp))
         }
     }
 }

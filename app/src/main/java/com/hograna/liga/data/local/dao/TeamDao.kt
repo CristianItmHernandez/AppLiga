@@ -15,6 +15,9 @@ interface TeamDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertTeam(team: TeamEntity): Long
 
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertTeams(teams: List<TeamEntity>)
+
     @Update
     suspend fun updateTeam(team: TeamEntity)
 
@@ -41,4 +44,7 @@ interface TeamDao {
 
     @Query("SELECT * FROM teams ORDER BY byeCount ASC, name ASC")
     suspend fun getTeamsOrderedByByeCount(): List<TeamEntity>
+
+    @Query("DELETE FROM teams")
+    suspend fun clearAll()
 }

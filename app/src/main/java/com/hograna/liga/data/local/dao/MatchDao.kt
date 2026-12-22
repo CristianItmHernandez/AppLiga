@@ -20,6 +20,9 @@ interface MatchDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMatches(matches: List<MatchEntity>)
 
+    @Query("DELETE FROM matches")
+    suspend fun clearAllMatches()
+
     @Update
     suspend fun updateMatch(match: MatchEntity)
 
@@ -27,16 +30,48 @@ interface MatchDao {
     suspend fun deleteMatch(match: MatchEntity)
 
     @Query("DELETE FROM matches WHERE id = :matchId")
-    suspend fun deleteMatchById(matchId: Long)
+    suspend fun deleteMatchByIdInternal(matchId: Long)
+
+    @Transaction
+    suspend fun deleteMatchAndCleanup(matchId: Long) {
+        val match = getMatchById(matchId) ?: return
+        deleteMatchByIdInternal(matchId)
+        if (match.stage == "REGULAR") {
+            val remainingRealMatches = getMatchesByMatchdaySuspend(match.matchdayOrRound)
+                .filter { !it.isBye }
+            if (remainingRealMatches.isEmpty()) {
+                deleteByesByMatchday(match.matchdayOrRound)
+            }
+        }
+    }
+
+    @Query("DELETE FROM matches WHERE stage = 'REGULAR' AND matchdayOrRound = :matchday AND isBye = 1")
+    suspend fun deleteByesByMatchday(matchday: Int)
+
+    @Query("DELETE FROM matches WHERE stage = 'KNOCKOUT'")
+    suspend fun deleteKnockoutMatches()
+
+    @Query("UPDATE matches SET customPosterBgUri = :customPosterBgUri WHERE id = :matchId")
+    suspend fun updateCustomPosterBgUri(matchId: Long, customPosterBgUri: String?)
 
     @Query("SELECT * FROM matches WHERE stage = 'REGULAR' ORDER BY matchdayOrRound ASC, id ASC")
     fun getRegularMatches(): Flow<List<MatchEntity>>
+
+    @Query(
+        """SELECT * FROM matches
+           WHERE status = 'COMPLETED' AND isBye = 0 AND awayTeamId IS NOT NULL
+           ORDER BY matchdayOrRound DESC, id DESC"""
+    )
+    fun getCompletedMatches(): Flow<List<MatchEntity>>
 
     @Query("SELECT * FROM matches WHERE stage = 'KNOCKOUT' ORDER BY matchdayOrRound ASC, id ASC")
     fun getKnockoutMatches(): Flow<List<MatchEntity>>
 
     @Query("SELECT * FROM matches WHERE id = :matchId")
     suspend fun getMatchById(matchId: Long): MatchEntity?
+
+    @Query("SELECT * FROM matches ORDER BY id ASC")
+    suspend fun getAllMatchesSuspend(): List<MatchEntity>
 
     @Query(
         """SELECT * FROM matches 
@@ -74,6 +109,9 @@ interface MatchDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPlayerEvents(events: List<MatchPlayerEventEntity>)
 
+    @Query("DELETE FROM match_player_events")
+    suspend fun clearAllPlayerEvents()
+
     @Query("DELETE FROM match_player_events WHERE matchId = :matchId")
     suspend fun deletePlayerEventsForMatch(matchId: Long)
 
@@ -82,6 +120,9 @@ interface MatchDao {
 
     @Query("SELECT * FROM match_player_events WHERE matchId = :matchId")
     suspend fun getPlayerEventsForMatchSuspend(matchId: Long): List<MatchPlayerEventEntity>
+
+    @Query("SELECT * FROM match_player_events ORDER BY id ASC")
+    suspend fun getAllPlayerEventsSuspend(): List<MatchPlayerEventEntity>
 
     @Transaction
     suspend fun replacePlayerEvents(matchId: Long, events: List<MatchPlayerEventEntity>) {

@@ -1,6 +1,5 @@
 package com.hograna.liga.domain.usecase
 
-import com.hograna.liga.data.local.entity.MatchEntity
 import com.hograna.liga.data.local.entity.MatchPlayerEventEntity
 import com.hograna.liga.data.repository.TournamentRepository
 import javax.inject.Inject
@@ -13,11 +12,15 @@ data class CompleteMatchInput(
     val awayFouls: Int,
     val mvpPlayerName: String?,
     val mvpRating: Double?,
-    val playerEvents: List<MatchPlayerEventEntity>
+    val playerEvents: List<MatchPlayerEventEntity>,
+    val homeGoalkeeperName: String? = null,
+    val homeGoalkeeperSaves: Int? = null,
+    val awayGoalkeeperName: String? = null,
+    val awayGoalkeeperSaves: Int? = null
 )
 
 /**
- * Atomically marks a match as COMPLETED, saves goals/fouls/MVP, and replaces player events.
+ * Atomically marks a match as COMPLETED, saves goals/fouls/goalkeepers/MVP, and replaces player events.
  * Room's reactive Flows will automatically push updates to StandingsDao and StatsDao.
  */
 class CompleteMatchUseCase @Inject constructor(
@@ -68,10 +71,32 @@ class CompleteMatchUseCase @Inject constructor(
                 }
             }
 
+            val homeSaveEvent = input.playerEvents.firstOrNull {
+                it.eventType == "SAVE" && it.teamId == existing.homeTeamId
+            }
+            val awaySaveEvent = input.playerEvents.firstOrNull {
+                it.eventType == "SAVE" && it.teamId == existing.awayTeamId
+            }
+
+            val resolvedHomeGkName = input.homeGoalkeeperName?.trim()?.ifBlank { null }
+                ?: homeSaveEvent?.playerName
+            val resolvedHomeGkSaves = input.homeGoalkeeperSaves
+                ?: homeSaveEvent?.count
+                ?: 0
+            val resolvedAwayGkName = input.awayGoalkeeperName?.trim()?.ifBlank { null }
+                ?: awaySaveEvent?.playerName
+            val resolvedAwayGkSaves = input.awayGoalkeeperSaves
+                ?: awaySaveEvent?.count
+                ?: 0
+
             val updated = existing.copy(
                 status = "COMPLETED",
                 homeGoals = input.homeGoals,
                 awayGoals = input.awayGoals,
+                homeGoalkeeperName = resolvedHomeGkName,
+                homeGoalkeeperSaves = if (resolvedHomeGkName != null) resolvedHomeGkSaves else 0,
+                awayGoalkeeperName = resolvedAwayGkName,
+                awayGoalkeeperSaves = if (resolvedAwayGkName != null) resolvedAwayGkSaves else 0,
                 homeFouls = input.homeFouls,
                 awayFouls = input.awayFouls,
                 mvpPlayerName = input.mvpPlayerName,

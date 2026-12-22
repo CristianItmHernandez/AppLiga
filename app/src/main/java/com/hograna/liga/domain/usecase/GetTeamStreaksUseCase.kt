@@ -2,6 +2,8 @@ package com.hograna.liga.domain.usecase
 
 import com.hograna.liga.data.local.entity.MatchEntity
 import com.hograna.liga.domain.model.StreakBadgeType
+import com.hograna.liga.domain.model.StreakDotColor
+import com.hograna.liga.domain.model.TeamFiveDotsStreak
 import javax.inject.Inject
 
 class GetTeamStreaksUseCase @Inject constructor() {
@@ -34,5 +36,36 @@ class GetTeamStreaksUseCase @Inject constructor() {
             }
 
         return streaks
+    }
+
+    fun getFiveDotsByTeam(
+        teamIds: Iterable<Long>,
+        matches: List<MatchEntity>
+    ): Map<Long, TeamFiveDotsStreak> {
+        val fullHistory = invoke(matches)
+        return teamIds.associateWith { teamId ->
+            TeamFiveDotsStreak(
+                teamId = teamId,
+                fiveDotsLeftToRight = buildFiveDotColorsLeftToRight(
+                    fullHistory[teamId].orEmpty().map(StreakBadgeType::toDotColor)
+                )
+            )
+        }
+    }
+}
+
+fun buildFiveDotsLeftToRight(
+    chronologicalResults: List<StreakBadgeType>
+): List<StreakBadgeType?> {
+    val recentResults = chronologicalResults.takeLast(5)
+    return List(5) { index -> recentResults.getOrNull(index) }
+}
+
+fun buildFiveDotColorsLeftToRight(
+    completedResultsChronological: List<StreakDotColor>
+): List<StreakDotColor> {
+    val recent = completedResultsChronological.takeLast(5)
+    return List(5) { index ->
+        if (index < recent.size) recent[index] else StreakDotColor.WHITE
     }
 }

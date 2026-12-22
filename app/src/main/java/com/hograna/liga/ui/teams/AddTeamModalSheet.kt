@@ -14,14 +14,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PhotoCamera
@@ -83,7 +86,19 @@ fun AddTeamModalSheet(
     val context = LocalContext.current
 
     var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("UCL", "Europa League", "Libertadores", "Personalizado")
+    var step by remember { mutableStateOf(AddTeamStep.SELECT_CLUB) }
+    val tabs = listOf(
+        "Champions",
+        "Europa League",
+        "Libertadores",
+        "Liga Colombiana",
+        "Liga Mexicana",
+        "América",
+        "Europa",
+        "Asia",
+        "África",
+        "Personalizado"
+    )
 
     var searchQuery by remember { mutableStateOf("") }
     var captainName by remember { mutableStateOf("") }
@@ -103,6 +118,9 @@ fun AddTeamModalSheet(
                 )
                 customCrestUri = it
                 pickerError = null
+                customTeamName = ""
+                selectedCatalogTeam = null
+                step = AddTeamStep.ENTER_DETAILS
             } catch (error: SecurityException) {
                 pickerError = error.message ?: "No se pudo conservar el acceso al escudo"
             }
@@ -114,78 +132,162 @@ fun AddTeamModalSheet(
         sheetState = sheetState,
         containerColor = Surface
     ) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+        ) {
             Text(
-                text = stringResource(R.string.add_team),
+                text = if (step == AddTeamStep.SELECT_CLUB) {
+                    stringResource(R.string.add_team)
+                } else {
+                    "Datos del equipo"
+                },
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 color = TextPrimary
             )
             Spacer(modifier = Modifier.height(12.dp))
 
-            ScrollableTabRow(
-                selectedTabIndex = selectedTab,
-                containerColor = Background,
-                contentColor = GreenNeon,
-                edgePadding = 0.dp
-            ) {
-                tabs.forEachIndexed { index, label ->
-                    Tab(
-                        selected = selectedTab == index,
-                        onClick = {
-                            selectedTab = index
-                            searchQuery = ""
-                            selectedCatalogTeam = null
-                        },
-                        text = {
-                            Text(
-                                label,
-                                color = if (selectedTab == index) GreenNeon else TextDisabled
-                            )
-                        }
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            if (selectedTab < 3) {
-                // Catalog view
-                val catalogList = when (selectedTab) {
-                    0 -> PredefinedTeamsCatalog.UCL
-                    1 -> PredefinedTeamsCatalog.UEL
-                    else -> PredefinedTeamsCatalog.LIBERTADORES
-                }
-                val filtered = catalogList.filter {
-                    it.name.contains(searchQuery, ignoreCase = true)
-                }
-
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text(stringResource(R.string.search_teams), color = TextDisabled) },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    colors = textFieldColors()
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                LazyColumn(modifier = Modifier.height(280.dp)) {
-                    items(filtered, key = { it.name }) { catalogTeam ->
-                        val alreadyAdded = uiState.registeredTeamNames.contains(catalogTeam.name)
-                        CatalogTeamRow(
-                            team = catalogTeam,
-                            isRegistered = alreadyAdded,
-                            isSelected = selectedCatalogTeam?.name == catalogTeam.name,
+            if (step == AddTeamStep.SELECT_CLUB) {
+                ScrollableTabRow(
+                    selectedTabIndex = selectedTab,
+                    containerColor = Background,
+                    contentColor = GreenNeon,
+                    edgePadding = 0.dp
+                ) {
+                    tabs.forEachIndexed { index, label ->
+                        Tab(
+                            selected = selectedTab == index,
                             onClick = {
-                                if (!alreadyAdded) selectedCatalogTeam = catalogTeam
+                                selectedTab = index
+                                searchQuery = ""
+                            },
+                            text = {
+                                Text(
+                                    label,
+                                    color = if (selectedTab == index) GreenNeon else TextDisabled
+                                )
                             }
                         )
                     }
                 }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                if (selectedTab < tabs.lastIndex) {
+                    val filterSpec: Pair<String?, String?> = when (selectedTab) {
+                        0 -> "UCL" to null
+                        1 -> "UEL" to null
+                        2 -> "LIBERTADORES" to null
+                        3 -> "COLOMBIA" to null
+                        4 -> "MEXICO" to null
+                        5 -> null to "AMERICA"
+                        6 -> null to "EUROPE"
+                        7 -> null to "ASIA"
+                        else -> null to "AFRICA"
+                    }
+                    androidx.compose.runtime.LaunchedEffect(selectedTab, searchQuery) {
+                        viewModel.updateCatalogFilter(
+                            league = filterSpec.first,
+                            continent = filterSpec.second,
+                            query = searchQuery
+                        )
+                    }
+                    val fallbackList = when (selectedTab) {
+                        0 -> PredefinedTeamsCatalog.UCL
+                        1 -> PredefinedTeamsCatalog.UEL
+                        2 -> PredefinedTeamsCatalog.LIBERTADORES
+                        3 -> PredefinedTeamsCatalog.COLOMBIA
+                        4 -> PredefinedTeamsCatalog.MEXICO
+                        5 -> PredefinedTeamsCatalog.AMERICA
+                        6 -> PredefinedTeamsCatalog.EUROPE
+                        7 -> PredefinedTeamsCatalog.ASIA
+                        else -> PredefinedTeamsCatalog.AFRICA
+                    }
+                    val filtered = if (uiState.catalogClubs.isNotEmpty() || searchQuery.isNotBlank()) {
+                        uiState.catalogClubs
+                    } else {
+                        fallbackList.filter { it.name.contains(searchQuery, ignoreCase = true) }
+                    }
+
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = {
+                            Text(stringResource(R.string.search_teams), color = TextDisabled)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        colors = textFieldColors()
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    LazyColumn(modifier = Modifier.height(280.dp)) {
+                        items(filtered, key = { it.name }) { catalogTeam ->
+                            val alreadyAdded =
+                                uiState.registeredTeamNames.contains(catalogTeam.name)
+                            CatalogTeamRow(
+                                team = catalogTeam,
+                                isRegistered = alreadyAdded,
+                                isSelected = false,
+                                onClick = {
+                                    if (!alreadyAdded) {
+                                        selectedCatalogTeam = catalogTeam
+                                        customCrestUri = null
+                                        customTeamName = catalogTeam.name
+                                        step = AddTeamStep.ENTER_DETAILS
+                                    }
+                                }
+                            )
+                        }
+                    }
+                } else {
+                    Button(
+                        onClick = {
+                            photoPickerLauncher.launch(
+                                PickVisualMediaRequest(
+                                    ActivityResultContracts.PickVisualMedia.ImageOnly
+                                )
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = GreenNeon)
+                    ) {
+                        Icon(Icons.Default.PhotoCamera, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Seleccionar escudo personalizado", color = Background)
+                    }
+                    customCrestUri?.let {
+                        AsyncImage(
+                            model = it,
+                            contentDescription = "Escudo personalizado seleccionado",
+                            modifier = Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .padding(top = 12.dp)
+                                .size(64.dp)
+                                .clip(CircleShape),
+                            contentScale = ContentScale.Crop
+                        )
+                    }
+                }
             } else {
-                // Custom team view
+                val crest = selectedCatalogTeam?.crestUrl ?: customCrestUri?.toString()
+                if (crest != null) {
+                    AsyncImage(
+                        model = crest,
+                        contentDescription = "Escudo del equipo",
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .size(88.dp)
+                            .clip(CircleShape),
+                        contentScale = ContentScale.Fit
+                    )
+                }
+                Spacer(modifier = Modifier.height(12.dp))
                 OutlinedTextField(
                     value = customTeamName,
                     onValueChange = { customTeamName = it },
@@ -194,115 +296,80 @@ fun AddTeamModalSheet(
                     singleLine = true,
                     colors = textFieldColors()
                 )
-
                 Spacer(modifier = Modifier.height(8.dp))
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(SurfaceVariant)
-                        .clickable {
-                            photoPickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
-                        }
-                        .padding(12.dp)
-                ) {
-                    if (customCrestUri != null) {
-                        AsyncImage(
-                            model = customCrestUri,
-                            contentDescription = null,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape),
-                            contentScale = ContentScale.Crop
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(Background),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Default.PhotoCamera, contentDescription = null, tint = TextSecondary)
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
+                OutlinedTextField(
+                    value = captainName,
+                    onValueChange = { captainName = it },
+                    label = { Text(stringResource(R.string.captain_name), color = TextDisabled) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    colors = textFieldColors()
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                (pickerError ?: uiState.error)?.let { error ->
                     Text(
-                        if (customCrestUri != null) "Escudo seleccionado ✓" else "Seleccionar escudo del equipo",
-                        color = if (customCrestUri != null) GreenNeon else TextSecondary
+                        error,
+                        color = Color(0xFFE74C3C),
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(bottom = 8.dp)
                     )
                 }
-            }
-
-            (pickerError ?: uiState.error)?.let { error ->
-                Text(
-                    error,
-                    color = Color(0xFFE74C3C),
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 8.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Captain name — always required
-            OutlinedTextField(
-                value = captainName,
-                onValueChange = { captainName = it },
-                label = { Text(stringResource(R.string.captain_name), color = TextDisabled) },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                colors = textFieldColors()
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            val isValid = captainName.isNotBlank() && when {
-                selectedTab < 3 -> selectedCatalogTeam != null
-                else -> customTeamName.isNotBlank() && customCrestUri != null
-            }
-
-            Button(
-                onClick = {
-                    if (!isValid) return@Button
-                    scope.launch {
-                        val result = if (selectedTab < 3) {
-                            val ct = selectedCatalogTeam ?: return@launch
-                            viewModel.addTeamFromCatalog(ct, captainName)
-                        } else {
-                            viewModel.addCustomTeam(
-                                name = customTeamName.trim(),
-                                captainName = captainName.trim(),
-                                crestUri = customCrestUri?.toString().orEmpty()
-                            )
-                        }
-                        if (result.isFailure) {
-                            pickerError = result.exceptionOrNull()?.message ?: "No se pudo registrar el equipo"
-                            return@launch
-                        }
-                        sheetState.hide()
-                        onDismiss()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = { step = AddTeamStep.SELECT_CLUB },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = SurfaceVariant)
+                    ) {
+                        Text("Atrás", color = TextPrimary)
                     }
-                },
-                enabled = isValid && !uiState.isLoading,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = GreenNeon)
-            ) {
-                Text(
-                    stringResource(R.string.confirm),
-                    color = Background,
-                    fontWeight = FontWeight.Bold
-                )
+                    Button(
+                        onClick = {
+                            if (customTeamName.isBlank() || captainName.isBlank()) return@Button
+                            scope.launch {
+                                val result = if (selectedCatalogTeam != null) {
+                                    viewModel.addTeamFromCatalog(
+                                        catalogTeam = selectedCatalogTeam!!,
+                                        captainName = captainName,
+                                        teamName = customTeamName
+                                    )
+                                } else {
+                                    viewModel.addCustomTeam(
+                                        name = customTeamName,
+                                        captainName = captainName,
+                                        crestUri = customCrestUri?.toString().orEmpty()
+                                    )
+                                }
+                                if (result.isFailure) {
+                                    pickerError = result.exceptionOrNull()?.message
+                                        ?: "No se pudo registrar el equipo"
+                                    return@launch
+                                }
+                                sheetState.hide()
+                                onDismiss()
+                            }
+                        },
+                        enabled = customTeamName.isNotBlank() &&
+                            captainName.isNotBlank() &&
+                            !uiState.isLoading,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = GreenNeon)
+                    ) {
+                        Text("Confirmar y agregar", color = Background, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
-
             Spacer(modifier = Modifier.height(24.dp))
         }
     }
+}
+
+private enum class AddTeamStep {
+    SELECT_CLUB,
+    ENTER_DETAILS
 }
 
 @Composable

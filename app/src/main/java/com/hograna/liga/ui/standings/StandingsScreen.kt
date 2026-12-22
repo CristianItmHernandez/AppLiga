@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
@@ -26,10 +28,20 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Surface as DialogSurface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.hograna.liga.domain.model.StandingsSharePayload
+import com.hograna.liga.domain.model.StandingWithStreakUiModel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,7 +60,7 @@ import com.hograna.liga.R
 import com.hograna.liga.domain.model.StandingRow
 import com.hograna.liga.data.local.entity.MatchEntity
 import com.hograna.liga.data.local.entity.TeamEntity
-import com.hograna.liga.ui.components.StreakBadgesRow
+import com.hograna.liga.ui.components.FiveDotsStreakRow
 import com.hograna.liga.ui.theme.Background
 import com.hograna.liga.ui.theme.CardBackground
 import com.hograna.liga.ui.theme.GoldAccent
@@ -63,6 +75,7 @@ import com.hograna.liga.ui.theme.TextSecondary
 fun StandingsScreen(viewModel: StandingsViewModel = hiltViewModel()) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    var showSharePreview by remember { mutableStateOf(false) }
 
     LaunchedEffect(uiState.shareError) {
         uiState.shareError?.let { message ->
@@ -99,15 +112,27 @@ fun StandingsScreen(viewModel: StandingsViewModel = hiltViewModel()) {
                         fontWeight = FontWeight.Bold,
                         color = TextPrimary
                     )
-                    IconButton(
-                        onClick = viewModel::shareTopTen,
-                        enabled = uiState.standings.isNotEmpty()
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Share,
-                            contentDescription = stringResource(R.string.share_standings),
-                            tint = GreenNeon
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = { showSharePreview = true },
+                            enabled = uiState.standings.isNotEmpty()
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Visibility,
+                                contentDescription = "Vista previa Top 10",
+                                tint = TextSecondary
+                            )
+                        }
+                        IconButton(
+                            onClick = viewModel::shareTopTen,
+                            enabled = uiState.standings.isNotEmpty()
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Share,
+                                contentDescription = stringResource(R.string.share_standings),
+                                tint = GreenNeon
+                            )
+                        }
                     }
                 }
                 Spacer(modifier = Modifier.height(8.dp))
@@ -165,7 +190,7 @@ fun StandingsScreen(viewModel: StandingsViewModel = hiltViewModel()) {
                     StandingsRow(
                         position = index + 1,
                         row = row,
-                        streak = uiState.streaks[row.teamId].orEmpty().takeLast(5)
+                        streak = uiState.streaks[row.teamId].orEmpty()
                     )
                 }
             }
@@ -177,6 +202,68 @@ fun StandingsScreen(viewModel: StandingsViewModel = hiltViewModel()) {
             hostState = snackbarHostState,
             modifier = Modifier.align(Alignment.BottomCenter)
         )
+    }
+
+    if (showSharePreview && uiState.standings.isNotEmpty()) {
+        val previewRows = uiState.standings.take(10).mapIndexed { index, row ->
+            StandingWithStreakUiModel(
+                position = index + 1,
+                teamId = row.teamId,
+                teamName = row.teamName,
+                crestUri = row.crestUri,
+                played = row.played,
+                won = row.won,
+                drawn = row.drawn,
+                lost = row.lost,
+                points = row.points,
+                lastFiveStreak = uiState.streaks[row.teamId].orEmpty().takeLast(5)
+            )
+        }
+        val previewPayload = StandingsSharePayload(
+            topThreePodium = previewRows.take(3),
+            topTenTable = previewRows
+        )
+        Dialog(
+            onDismissRequest = { showSharePreview = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            DialogSurface(
+                modifier = Modifier.fillMaxWidth(0.94f),
+                shape = RoundedCornerShape(18.dp),
+                color = Surface
+            ) {
+                Column(
+                    modifier = Modifier
+                        .padding(14.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    ShareableStandingsCard(payload = previewPayload)
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = { showSharePreview = false },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(containerColor = SurfaceVariant)
+                        ) {
+                            Text("Cerrar", color = TextPrimary)
+                        }
+                        Button(
+                            onClick = {
+                                showSharePreview = false
+                                viewModel.shareTopTen()
+                            },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(containerColor = GreenNeon)
+                        ) {
+                            Text("Compartir PNG", color = Background, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -448,10 +535,9 @@ private fun StandingsRow(
             textAlign = TextAlign.Center,
             modifier = Modifier.width(24.dp)
         )
-        StreakBadgesRow(
+        FiveDotsStreakRow(
             results = streak,
-            modifier = Modifier.width(87.dp),
-            showEmptySlots = true
+            modifier = Modifier.width(87.dp)
         )
     }
 }
