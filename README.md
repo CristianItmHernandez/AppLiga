@@ -4,9 +4,9 @@ Aplicación Android offline-first para organizar torneos de fútbol. Administra 
 
 ## Descargar APK funcional
 
-[Descargar AppLiga V4 — `app-release.apk`](./app/release/app-release.apk)
+[Descargar AppLiga V5 — `app-release.apk`](./app/release/app-release.apk)
 
-El archivo es un APK de lanzamiento firmado (`versionCode 1`, `versionName 1.0`) y contiene la implementación funcional de la V4. En Android, abre el archivo descargado y autoriza la instalación desde el navegador o gestor de archivos.
+El archivo es un APK de lanzamiento firmado (`versionCode 5`, `versionName 5.0`) y contiene la implementación funcional de la V5. En Android, abre el archivo descargado y autoriza la instalación desde el navegador o gestor de archivos.
 
 ## Inicio rápido
 
@@ -112,14 +112,14 @@ V4 completa el flujo funcional de la aplicación: ajustes con tema claro/oscuro 
 
 ### V5 — Estabilidad, navegación y diseño
 
-V5 reúne las especificaciones de navegación, pantallas, validaciones, sistema visual y tarjeta compartible de partido. Esta versión documenta el siguiente alcance; su implementación queda pendiente hasta que se complete el trabajo correspondiente.
+V5 implementa el flujo de validaciones, estabilidad y diseño definido en las especificaciones: errores inline en partidos, marcador reactivo, borrado transaccional de jornadas, navegación Partidos → Clasificación, tema editorial oscuro y tarjeta compartible de 1080 × 1350 px.
 
 | Documento | Alcance |
 |---|---|
-| Navegación y pantallas | Barra inferior fija, pantallas principales y patrones Android |
-| Validaciones y reglas | Formularios, cierres, cascadas y marcador automático |
-| Sistema de diseño | Colores, tipografía, formas e iconografía |
-| Tarjeta compartible | Modelo, lienzo, estadísticas, MVP y exportación |
+| Navegación y pantallas | Barra inferior fija con Partidos, Clasificación, Estadísticas y Vídeos |
+| Validaciones y reglas | Errores inline, equipos duplicados, borrado transaccional y marcador automático |
+| Sistema de diseño | Tema oscuro editorial, colores funcionales y tipografía |
+| Tarjeta compartible | Lienzo 1080 × 1350, estadísticas, MVP y exportación |
 
 ## Arquitectura
 
