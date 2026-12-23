@@ -186,20 +186,6 @@ fun MainScaffoldWithFab() {
                     tonalElevation = Dp(0f)
                 ) {
                     NavigationBarItem(
-                        selected = currentRoute == AppDestination.MATCHES.route,
-                        onClick = {
-                            navController.navigate(AppDestination.MATCHES.route) {
-                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
-                        icon = { Icon(Icons.Default.SportsScore, contentDescription = null) },
-                        label = { Text(stringResource(R.string.nav_matches)) },
-                        colors = navBarItemColors()
-                    )
-
-                    NavigationBarItem(
                         selected = currentRoute == AppDestination.STANDINGS.route,
                         onClick = {
                             navController.navigate(AppDestination.STANDINGS.route) {
@@ -210,6 +196,20 @@ fun MainScaffoldWithFab() {
                         },
                         icon = { Icon(Icons.Default.Home, contentDescription = null) },
                         label = { Text(stringResource(R.string.nav_standings)) },
+                        colors = navBarItemColors()
+                    )
+
+                    NavigationBarItem(
+                        selected = currentRoute == AppDestination.MATCHES.route,
+                        onClick = {
+                            navController.navigate(AppDestination.MATCHES.route) {
+                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
+                        icon = { Icon(Icons.Default.SportsScore, contentDescription = null) },
+                        label = { Text(stringResource(R.string.nav_matches)) },
                         colors = navBarItemColors()
                     )
 
@@ -263,7 +263,7 @@ fun MainScaffoldWithFab() {
     ) { innerPadding ->
         NavHost(
             navController = navController,
-            startDestination = AppDestination.MATCHES.route,
+            startDestination = AppDestination.STANDINGS.route,
             modifier = Modifier.padding(innerPadding)
         ) {
             composable(AppDestination.STANDINGS.route) { StandingsScreen() }
